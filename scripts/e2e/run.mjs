@@ -22,10 +22,13 @@ mkdirSync(OUT, { recursive: true });
 // Online play goes through a local copy of the rooms server (wrangler dev), never the live one.
 const ROOMS_PORT = 8791;
 const ROOMS_URL = `http://127.0.0.1:${ROOMS_PORT}`;
-if (!args.includes('--no-build')) execSync('npx vite build', { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_ROOMS_URL: ROOMS_URL } });
+// E2E_URL=https://bankroll.playtoki.app checks the live game (and its live rooms server) instead:
+// use it with --only=online.
+const LIVE = process.env.E2E_URL?.replace(/\/$/, '') || null;
+if (!LIVE && !args.includes('--no-build')) execSync('npx vite build', { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_ROOMS_URL: ROOMS_URL } });
 let rooms = null;
 async function startRooms() {
-  if (rooms) return;
+  if (rooms || LIVE) return;
   rooms = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(ROOMS_PORT), '--ip', '127.0.0.1', '--persist-to', `${root}node_modules/.cache/e2e-rooms`], { cwd: `${root}worker`, stdio: 'ignore', detached: true });
   for (let i = 0; i < 120; i++) {
     try {
@@ -46,8 +49,10 @@ const SIZES = [
   { name: '780x390', w: 780, h: 390 },
   { name: '1280x800', w: 1280, h: 800 },
 ];
-const { server, url } = await serve(`${root}dist`);
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const { server, url } = LIVE ? { server: { close() {} }, url: LIVE } : await serve(`${root}dist`);
+const via = LIVE && (process.env.HTTPS_PROXY || process.env.https_proxy);
+const proxy = via ? ((u) => ({ server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined }))(new URL(via)) : undefined;
+const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const problems = [];
 await startRooms();
 
