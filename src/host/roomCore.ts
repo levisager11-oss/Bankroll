@@ -144,9 +144,9 @@ function update(ctx: Ctx, events: GameEvent[], to = '*'): void {
   if (g) send(ctx, to, { type: 'update', seq: g.seq, view: viewFor(g, null), events });
 }
 
-function timerMsg(r: RoomState): HostMessage {
+function timerMsg(r: RoomState, now: number): HostMessage {
   const c = r.clock;
-  return { type: 'timer', kind: c?.kind ?? null, playerId: c?.playerId ?? null, endsAt: c?.at ?? null };
+  return { type: 'timer', kind: c?.kind ?? null, playerId: c?.playerId ?? null, endsAt: c?.at ?? null, now };
 }
 
 function fixHost(r: RoomState): void {
@@ -217,7 +217,7 @@ function join(ctx: Ctx, input: Extract<RoomInput, { type: 'join' }>): string | u
   lobby(ctx);
   if (r.game) {
     update(ctx, [], s.id);
-    send(ctx, s.id, timerMsg(r));
+    send(ctx, s.id, timerMsg(r, ctx.now));
   }
   return s.id;
 }
@@ -433,7 +433,7 @@ function schedule(ctx: Ctx): void {
       if (r.clock?.key !== key) r.clock = { key, kind: 'turn', playerId: p.playerId, at: ctx.now + r.config.turnTimer * 1000 };
     } else r.clock = null;
   }
-  if (JSON.stringify(r.clock) !== before) send(ctx, '*', timerMsg(r));
+  if (JSON.stringify(r.clock) !== before) send(ctx, '*', timerMsg(r, ctx.now));
 }
 
 function wakeAt(r: RoomState): number | null {

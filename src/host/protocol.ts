@@ -41,8 +41,8 @@ export type HostMessage =
   | { type: 'lobby'; phase: 'lobby' | 'game'; seats: SeatInfo[]; hostSeat: string | null; config: GameConfig }
   /** New game state with the events that led to it (events [] = full resync). view.you is null: use your seat id. */
   | { type: 'update'; seq: number; view: GameView; events: GameEvent[] }
-  /** The running clock, if any (endsAt in host ms, same clock as Date.now() online). */
-  | { type: 'timer'; kind: TimerKind | null; playerId: string | null; endsAt: number | null }
+  /** The running clock, if any. endsAt and now are on the host's clock: time left = endsAt - now when sent. */
+  | { type: 'timer'; kind: TimerKind | null; playerId: string | null; endsAt: number | null; now: number }
   | { type: 'error'; code: string; message: string }
   | { type: 'kicked' };
 
