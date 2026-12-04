@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  build: { outDir: 'dist', emptyOutDir: true },
-  test: { include: ['tests/**/*.test.ts'] },
+  // relative paths: the build is served from a sub folder inside an iframe
+  base: './',
+  build: { outDir: 'dist', emptyOutDir: true, target: 'es2022', chunkSizeWarningLimit: 900 },
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
+  test: { include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'] },
 });

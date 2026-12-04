@@ -1,0 +1,437 @@
+// The in-game HUD over the 3D board: players strip, banners, the action area, side buttons.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { boardOf, currentPlayer, fieldDef, playerById } from '../../engine/rules';
+import type { GameView, PlayerState } from '../../engine/types';
+import { go, openModal, profile, setProfile, stage, ui } from '../app';
+import { PLAYER_COLORS } from '../core/colors';
+import { NO_STORE, useStore } from '../core/store';
+import { current, setSession, type Session } from '../game/session';
+import { cardText, deckName, fieldTitle, lang, money, t } from '../i18n/index';
+import { Btn, Countdown, Note, PieceImg } from './common';
+import { AuctionPanel, DebtPanel, GameOverPanel, IncomingTrade } from './Panels';
+
+export function useSession(): Session | null {
+  const s = useStore(current);
+  useStore(s?.changed ?? NO_STORE);
+  return s;
+}
+
+export function Game() {
+  const s = useSession();
+  const u = useStore(ui);
+  useStore(lang);
+  const topRef = useRef<HTMLDivElement>(null);
+  const botRef = useRef<HTMLDivElement>(null);
+  const [free, setFree] = useState(false);
+
+  // camera free area = the screen minus the HUD
+  useLayoutEffect(() => {
+    const sc = stage.scene;
+    if (!sc) return;
+    const measure = () => {
+      const top = topRef.current?.getBoundingClientRect();
+      const bot = botRef.current?.getBoundingClientRect();
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      const side = W > H * 1.25;
+      const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+      if (side) {
+        if (top) insets.left = Math.min(W * 0.35, top.right + 4);
+        if (bot && bot.left > W * 0.45) insets.right = Math.min(W * 0.45, W - bot.left + 4);
+        else if (bot) insets.bottom = Math.min(H * 0.5, H - bot.top);
+      } else {
+        if (top) insets.top = Math.min(H * 0.3, top.bottom);
+        if (bot) insets.bottom = Math.min(H * 0.55, H - bot.top);
+      }
+      sc.rig.setInsets(insets);
+      sc.invalidate();
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (topRef.current) ro.observe(topRef.current);
+    if (botRef.current) ro.observe(botRef.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [s]);
+
+  useEffect(() => {
+    const sc = stage.scene;
+    if (!sc) return;
+    sc.rig.idleSpin = false;
+    const prev = sc.rig.onModeChange;
+    sc.rig.onModeChange = (m) => {
+      setFree(m === 'free');
+      sc.invalidate();
+    };
+    sc.onFieldTap = (f) => {
+      if (f !== null) openModal({ k: 'deed', field: f });
+    };
+    return () => {
+      sc.rig.onModeChange = prev;
+      sc.onFieldTap = () => {};
+    };
+  }, []);
+
+  const view = s?.view ?? null;
+  const display = s?.display ?? null;
+  const ready = !!s?.ready;
+  const me = s?.seatId ?? null;
+
+  // highlight: open deed card, else the field of the current decision
+  const deedField = u.modal?.k === 'deed' ? u.modal.field : null;
+  const ph = view?.phase;
+  const decisionField = ready && ph && (ph.kind === 'buy' || ph.kind === 'auction') ? ph.field : null;
+  useEffect(() => {
+    stage.scene?.setHighlight(deedField ?? decisionField);
+  }, [deedField, decisionField]);
+
+  // when a decision of mine shows up, look at it
+  const myTurnKey = ready && view && me ? `${view.seq}:${ph?.kind}` : '';
+  useEffect(() => {
+    const sc = stage.scene;
+    if (!sc || !view || !me || !ready) return;
+    const mine = view.pending.some((p) => p.playerId === me);
+    if (!mine) return;
+    if (ph?.kind === 'buy' || ph?.kind === 'auction') sc.focusField(ph.field);
+    else {
+      const p = playerById(view, me);
+      if (p && !p.bankrupt && (ph?.kind === 'roll' || ph?.kind === 'endTurn')) sc.focusField(p.position);
+    }
+  }, [myTurnKey]);
+
+  if (!s) return null;
+  if (s.fatal) {
+    return (
+      <div class="screen">
+        <div class="panel paper panel-small">
+          <p class="error" role="alert" data-testid="fatal-error">
+            {t(`err_${s.fatal}` as never) || t('err_generic')}
+          </p>
+          <Btn
+            kind="primary"
+            wide
+            onClick={() => {
+              setSession(null);
+              go('title');
+            }}
+          >
+            {t('toTitle')}
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+  if (!view || !display) {
+    return (
+      <div class="screen">
+        <div class="panel paper panel-small">
+          <p class="center">{s.netStatus === 'reconnecting' ? t('reconnecting') : t('loading')}</p>
+        </div>
+      </div>
+    );
+  }
+  const over = ready && view.phase.kind === 'gameOver';
+  return (
+    <div class="hud">
+      <div class="hud-top" ref={topRef}>
+        <PlayersStrip s={s} view={display} />
+        <div class="hud-top-btns">
+          <button type="button" class="round-btn" aria-label={t('menu')} title={t('menu')} onClick={() => openModal({ k: 'menu' })} data-testid="btn-menu">
+            ☰
+          </button>
+        </div>
+      </div>
+      <InfoLine view={display} />
+      {s.netStatus === 'reconnecting' && <div class="net-warn" role="status">{t('reconnecting')}</div>}
+      <BannerView s={s} />
+      <CardOverlay s={s} />
+      <div class="side-btns">
+        {free && (
+          <button type="button" class="round-btn follow-btn" onClick={() => stage.scene?.rig.follow()} aria-label={t('follow')} data-testid="btn-follow">
+            🎯<span>{t('follow')}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          class="round-btn"
+          aria-label={t('overview')}
+          title={t('overview')}
+          onClick={() => {
+            const sc = stage.scene;
+            if (!sc) return;
+            if (sc.rig.mode !== 'follow') sc.rig.follow();
+            const p = me ? playerById(view, me) : currentPlayer(view);
+            sc.focusOverview(p?.position ?? 0);
+          }}
+          data-testid="btn-overview"
+        >
+          🗺️
+        </button>
+        <button type="button" class="round-btn" aria-label={t('log')} title={t('log')} onClick={() => openModal({ k: 'log' })} data-testid="btn-log">
+          📜
+        </button>
+        <SoundBtn />
+      </div>
+      <LogPanel s={s} />
+      <div class={`hud-bottom ${over ? 'hud-bottom-over' : ''}`} ref={botRef}>
+        {over ? <GameOverPanel s={s} view={view} /> : <ActionArea s={s} view={view} ready={ready} />}
+      </div>
+    </div>
+  );
+}
+
+function SoundBtn() {
+  const p = useStore(profile);
+  return (
+    <button type="button" class="round-btn" aria-label={p.sound ? t('mute') : t('unmute')} title={p.sound ? t('mute') : t('unmute')} onClick={() => setProfile((x) => ({ ...x, sound: !x.sound }))} data-testid="btn-sound">
+      {p.sound ? '🔊' : '🔇'}
+    </button>
+  );
+}
+
+function PlayersStrip(props: { s: Session; view: GameView }) {
+  const { s, view } = props;
+  const cur = currentPlayer(view);
+  const lobby = s.lobby;
+  return (
+    <div class="players" data-testid="players">
+      {view.players.map((p) => {
+        const seat = lobby?.seats.find((x) => x.id === p.id);
+        const away = seat && !seat.bot && (seat.away || !seat.connected);
+        const fx = s.cashFx.filter((x) => x.playerId === p.id);
+        const active = p.id === cur.id && view.phase.kind !== 'gameOver';
+        return (
+          <div class={`pchip ${active ? 'pchip-active' : ''} ${p.bankrupt ? 'pchip-out' : ''} ${p.id === s.seatId ? 'pchip-me' : ''}`} style={{ '--pc': PLAYER_COLORS[p.color] }} data-testid={`pchip-${p.id}`}>
+            <PieceImg piece={p.piece} color={p.color} size={34} />
+            <div class="pchip-text">
+              <div class="pchip-name">
+                {active && <span class="turn-mark" aria-label={t('yourTurn')}>▶</span>}
+                {p.name}
+                {p.bot && <span class="mini" title={t('computerBadge')}>🤖</span>}
+                {away && <span class="mini" title={t('awayBadge')}>💤</span>}
+              </div>
+              {p.bankrupt ? <span class="out-tag">{t('bankruptTag')}</span> : <Note amount={p.cash} small />}
+            </div>
+            {fx.map((x) => (
+              <span key={x.id} class={`cash-fx ${x.amount > 0 ? 'cash-plus' : 'cash-minus'}`}>
+                {x.amount > 0 ? '+' : '−'}
+                {money(Math.abs(x.amount)).replace('−', '')}
+              </span>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function InfoLine(props: { view: GameView }) {
+  const v = props.view;
+  const cap = v.config.endMode === 'rounds' ? v.config.rounds : 0;
+  return (
+    <div class="info-line">
+      <span>{cap ? t('roundOf', { n: v.round, m: cap }) : t('round', { n: v.round })}</span>
+      {v.config.jackpot && <span>🌳 {t('jackpotPot', { amount: money(v.jackpot) })}</span>}
+    </div>
+  );
+}
+
+function BannerView(props: { s: Session }) {
+  const b = props.s.banner;
+  if (!b) return null;
+  return (
+    <div key={b.id} class={`banner banner-${b.tone}`} role="status" data-testid="banner">
+      {b.text}
+    </div>
+  );
+}
+
+function CardOverlay(props: { s: Session }) {
+  const c = props.s.card;
+  const l = useStore(lang);
+  if (!c) return null;
+  const txt = cardText(l, c.card);
+  const who = props.s.display?.players.find((p) => p.id === c.playerId);
+  return (
+    <div class="card-overlay" onClick={() => props.s.showCard(null)} data-testid="card-overlay">
+      <div class={`game-card game-card-${c.deck}`} key={c.id}>
+        <div class="game-card-deck">{deckName(c.deck, l)}</div>
+        <div class="game-card-title">{txt.title}</div>
+        <div class="game-card-text">{txt.text}</div>
+        {who && <div class="game-card-who">{who.name}</div>}
+      </div>
+    </div>
+  );
+}
+
+function LogPanel(props: { s: Session }) {
+  const lines = props.s.log.slice(-5);
+  return (
+    <div class="log-panel" aria-hidden="true">
+      {lines.map((l) => (
+        <div key={l.id}>{l.text}</div>
+      ))}
+    </div>
+  );
+}
+
+/** The current decision (or whose turn it is). */
+function ActionArea(props: { s: Session; view: GameView; ready: boolean }) {
+  const { s, view, ready } = props;
+  const me = s.seatId;
+  const mine = me ? playerById(view, me) : undefined;
+  const cur = currentPlayer(view);
+  const ph = view.phase;
+  const timer = s.timer;
+  const statusFor = (p: PlayerState) => (p.id === me ? t('yourTurn') : p.bot ? t('thinking', { name: p.name }) : t('turnOf', { name: p.name }));
+  // bids arrive quickly one after another: keep the auction panel up while they animate
+  if (ph.kind === 'auction' && !mine?.bankrupt && (ready || s.display?.phase.kind === 'auction')) return <AuctionPanel s={s} view={view} />;
+  if (!ready) {
+    return (
+      <div class="action paper action-status">
+        <StatusLine text={statusFor(cur)} player={cur} />
+      </div>
+    );
+  }
+  if (mine?.bankrupt) {
+    return (
+      <div class="action paper">
+        <p class="center">{t('bankruptOut')}</p>
+        <StatusLine text={statusFor(cur)} player={cur} />
+      </div>
+    );
+  }
+  if (ph.kind === 'debt' && ph.debtor === me) return <DebtPanel s={s} view={view} />;
+  if (ph.kind === 'trade') {
+    if (ph.offer.to === me) return <IncomingTrade s={s} view={view} />;
+    const from = playerById(view, ph.offer.from);
+    const to = playerById(view, ph.offer.to);
+    return (
+      <div class="action paper action-status">
+        <StatusLine text={ph.offer.from === me ? t('waitAnswer', { name: to?.name ?? '' }) : t('ev_tradeProposed', { from: from?.name ?? '', to: to?.name ?? '' })} player={to ?? cur} />
+        {timer?.kind === 'trade' && <Countdown endsAt={timer.endsAt} />}
+      </div>
+    );
+  }
+  const L = s.legal();
+  const myTurn = cur.id === me && L;
+  if (!myTurn || !L) {
+    const debtor = ph.kind === 'debt' ? playerById(view, ph.debtor) : undefined;
+    return (
+      <div class="action paper action-status">
+        <StatusLine text={debtor ? t('ev_debt', { name: debtor.name, amount: money(ph.kind === 'debt' ? ph.amount : 0) }) : statusFor(cur)} player={debtor ?? cur} />
+        {timer?.kind === 'turn' && <Countdown endsAt={timer.endsAt} />}
+      </div>
+    );
+  }
+  const manage = (
+    <div class="action-secondary">
+      <Btn small onClick={() => openModal({ k: 'fields' })} testid="btn-my-fields">
+        🏘️ {t('myFields')}
+      </Btn>
+      {L.trade && L.trade.left > 0 && (
+        <Btn small onClick={() => openModal({ k: 'trade' })} testid="btn-trade">
+          🤝 {t('trade')}
+        </Btn>
+      )}
+    </div>
+  );
+  const turnTimer = timer?.kind === 'turn' && timer.playerId === me ? <Countdown endsAt={timer.endsAt} /> : null;
+  if (ph.kind === 'roll' && L.roll) {
+    const impounded = mine?.impounded;
+    return (
+      <div class="action paper" data-testid="action-roll">
+        <div class="action-head">
+          <b>{view.turn.doubles > 0 ? t('rollAgain') : t('yourTurn')}</b>
+          {turnTimer}
+        </div>
+        {impounded && <p class="hint">{t('impoundedInfo')}</p>}
+        <div class="action-main">
+          <Btn kind="primary" big wide onClick={() => s.act({ type: 'roll' })} testid="btn-roll">
+            🎲 {impounded ? t('rollDoubles', { n: (mine?.impoundTries ?? 0) + 1 }) : t('roll')}
+          </Btn>
+        </div>
+        {impounded && (L.payFine !== null || L.usePass) && (
+          <div class="action-row">
+            {L.payFine !== null && (
+              <Btn onClick={() => s.act({ type: 'payFine' })} testid="btn-pay-fine">
+                💵 {t('payFine', { amount: money(L.payFine) })}
+              </Btn>
+            )}
+            {L.usePass && (
+              <Btn kind="gold" onClick={() => s.act({ type: 'usePass' })} testid="btn-use-pass">
+                🎫 {t('usePass')}
+              </Btn>
+            )}
+          </div>
+        )}
+        {manage}
+      </div>
+    );
+  }
+  if (ph.kind === 'buy' && L.buy) {
+    const def = fieldDef(view, ph.field);
+    const dist = def.district ? boardOf(view).districts.find((d) => d.id === def.district) : undefined;
+    return (
+      <div class="action paper" data-testid="action-buy">
+        <div class="action-head">
+          <button type="button" class="mini-deed" style={{ '--dc': dist?.color ?? '#7a6a58' }} onClick={() => openModal({ k: 'deed', field: ph.field })} data-testid="btn-buy-deed">
+            <span class="mini-deed-band" />
+            <span>{t('buyQuestion', { field: fieldTitle(def) })}</span>
+            <span class="mini-deed-info">ⓘ</span>
+          </button>
+          {turnTimer}
+        </div>
+        <div class="action-row">
+          <Btn kind="primary" big disabled={!L.buy.affordable} onClick={() => s.act({ type: 'buy' })} testid="btn-buy">
+            🔑 {t('buyFor', { amount: money(L.buy.price) })}
+          </Btn>
+          <Btn big onClick={() => s.act({ type: 'decline' })} testid="btn-decline">
+            {view.config.auctions ? `🔨 ${t('toAuction')}` : t('skipBuy')}
+          </Btn>
+        </div>
+        {!L.buy.affordable && <p class="hint">{t('notEnough')} · {t('raiseHint')}</p>}
+        <div class="action-secondary">
+          <Btn small onClick={() => openModal({ k: 'fields' })} testid="btn-my-fields">
+            🏘️ {t('myFields')}
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+  if (ph.kind === 'endTurn' && L.endTurn) {
+    return (
+      <div class="action paper" data-testid="action-end">
+        <div class="action-head">
+          <b>{t('yourTurn')}</b>
+          {turnTimer}
+        </div>
+        <div class="action-main">
+          <Btn kind="primary" big wide onClick={() => s.act({ type: 'endTurn' })} testid="btn-end-turn">
+            ✔ {t('endTurn')}
+          </Btn>
+        </div>
+        {manage}
+      </div>
+    );
+  }
+  return (
+    <div class="action paper action-status">
+      <StatusLine text={statusFor(cur)} player={cur} />
+    </div>
+  );
+}
+
+function StatusLine(props: { text: string; player: PlayerState }) {
+  const p = props.player;
+  return (
+    <div class="status-line" data-testid="status-line">
+      <PieceImg piece={p.piece} color={p.color} size={28} />
+      <span>{props.text}</span>
+      {p.bot && <span class="dots" aria-hidden="true" />}
+    </div>
+  );
+}

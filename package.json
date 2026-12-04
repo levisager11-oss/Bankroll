@@ -7,19 +7,23 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "simulate": "tsx scripts/simulate.ts"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker && tsc --noEmit -p worker/test",
+    "simulate": "tsx scripts/simulate.ts",
+    "test:rooms": "tsx worker/test/rooms.ts",
+    "rooms:dev": "cd worker && wrangler dev"
   },
   "dependencies": {
     "preact": "^11.2.0",
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
     "@types/node": "^26.6.11",
     "@types/three": "^0.187.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
   }
 }

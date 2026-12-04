@@ -35,3 +35,26 @@ again; the third double, the Tow-away zone or a card sends you to the Impound lo
 doubles; after three failed tries you pay and move). Trades on your own turn (3 offers per turn).
 Ends when one player is left, or after 12 / 20 / 30 rounds (net worth decides); a round cap ends every game.
 Later seats start with 3 % of the start money more per seat (3+ players) to balance the turn order.
+
+## Online rooms (`worker/`, `src/net/`)
+
+A Cloudflare Worker `bankroll-rooms` with one SQLite-backed Durable Object per room code. The object runs
+`roomStep` from `src/host/roomCore.ts` (the same reducer as the offline host), saves the room once per step
+that changed it, and uses one alarm for bot moves, clocks and cleanup. Sockets use the hibernation API;
+pings (`"ping"` → `"pong"`) are answered by the runtime without waking the object.
+
+- `GET /new` → `{ code }`, `GET /room/:code` → `{ exists, phase, seats, full }`, `GET /room/:code/ws` → WebSocket.
+  Only `ALLOWED_ORIGINS` may connect (plus `http://localhost:*` / `http://127.0.0.1:*` under `wrangler dev`,
+  which reads `worker/.dev.vars`: `DEV=1`).
+- Limits: messages ≤ 16 kB JSON, 30 messages / 10 s per socket, 12 sockets per room, 8 seats.
+- Cleanup: storage is deleted 30 min after the last human left, or 15 min after game over without a rematch
+  (`IDLE_TIMEOUT_S`, `GAMEOVER_TIMEOUT_S`).
+- Client: `import { net } from './net'` → `net.openRoom(code)` is a `GameHost` that reconnects by itself
+  (0.5 s → 8 s), joins again with the same token, and ends with `status: 'closed'` + `endReason` for
+  terminal cases (see `src/net/types.ts`). The server address comes from `VITE_ROOMS_URL`.
+
+| Command | What it does |
+| --- | --- |
+| `npm run rooms:dev` | Local server on http://127.0.0.1:8787 (`wrangler dev`, local storage); start the client with `VITE_ROOMS_URL=http://127.0.0.1:8787 npm run dev` |
+| `npm run test:rooms` | Integration test: starts `wrangler dev --local` on a free port and plays real games over WebSockets (~3–4 min) |
+| `cd worker && npx wrangler deploy` | Deploy (needs `npx wrangler login` or `CLOUDFLARE_API_TOKEN`) |

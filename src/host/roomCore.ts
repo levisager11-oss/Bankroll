@@ -39,6 +39,8 @@ export interface RoomState {
   guard: { turn: number; count: number };
   /** Consecutive turn timeouts per seat. */
   missed: Record<string, number>;
+  /** Tokens of kicked humans: they cannot take a new seat (optional: older rooms lack it). */
+  banned?: string[];
 }
 
 export type RoomInput =
@@ -108,7 +110,7 @@ export function roomStep(room: RoomState, input: RoomInput, now: number): RoomRe
       break;
   }
   schedule(ctx);
-  return { room: r, out, wakeAt: wakeAt(r), ...(seatId ? { seatId } : {}) };
+  return { room: r, out, wakeAt: roomWakeAt(r), ...(seatId ? { seatId } : {}) };
 }
 
 /** Lobby info as sent to clients. */
@@ -168,9 +170,19 @@ function freeColor(r: RoomState, want?: string): SeatInfo['color'] {
   return COLORS.find((c) => !used.has(c)) ?? COLORS[0];
 }
 
-function cleanName(name: unknown, fallback: string): string {
-  const s = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 20);
-  return s || fallback;
+/** Longest accepted token (clients send random ids; anything longer is refused). */
+export const MAX_TOKEN = 64;
+export const MAX_NAME = 20;
+
+/** Names: no control or text-direction characters, single spaces, at most 20 characters. */
+export function cleanName(name: unknown, fallback: string): string {
+  const s = String(name ?? '')
+    .slice(0, 200)
+    .replace(/\s+/g, ' ')
+    .replace(/[\p{Cc}\u200B-\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\uFFF9-\uFFFB]/gu, '')
+    .trim();
+  // cut by characters, not UTF-16 units, so emoji are not split in half
+  return Array.from(s).slice(0, MAX_NAME).join('').trim() || fallback;
 }
 
 function botName(r: RoomState): string {
@@ -180,14 +192,18 @@ function botName(r: RoomState): string {
 
 function join(ctx: Ctx, input: Extract<RoomInput, { type: 'join' }>): string | undefined {
   const r = ctx.r;
-  const token = String(input.token ?? '');
+  const token = typeof input.token === 'string' ? input.token : '';
   const to = `token:${token}`;
-  if (!token) {
+  if (!token || token.length > MAX_TOKEN) {
     error(ctx, to, 'bad-token');
     return undefined;
   }
   let s = r.seats.find((x) => x.token === token);
   if (!s) {
+    if (r.banned?.includes(token)) {
+      error(ctx, to, 'kicked', 'You were removed from this room.');
+      return undefined;
+    }
     if (r.phase === 'game') {
       error(ctx, to, 'game-running', 'This game has already started.');
       return undefined;
@@ -257,7 +273,7 @@ function onMessage(ctx: Ctx, seatId: string, msg: ClientMessage): void {
       return lobby(ctx);
     case 'addBot': {
       if (!isHost || !inLobby) return deny('not-allowed');
-      if (r.seats.length >= MAX_SEATS) return deny('room-full');
+      if (r.seats.length >= MAX_SEATS) return deny('no-free-seat');
       const level: BotLevel = msg.level === 'easy' || msg.level === 'hard' ? msg.level : 'normal';
       r.seats.push({ id: `s${r.nextSeat++}`, name: botName(r), piece: freePiece(r), color: freeColor(r), bot: level, connected: true, away: false, token: null });
       return lobby(ctx);
@@ -281,6 +297,7 @@ function onMessage(ctx: Ctx, seatId: string, msg: ClientMessage): void {
       const t = seat(r, msg.seatId);
       if (!t) return deny('no-seat');
       send(ctx, t.id, { type: 'kicked' });
+      if (t.token) r.banned = [...(r.banned ?? []), t.token].slice(-32);
       if (inLobby) r.seats = r.seats.filter((x) => x.id !== t.id);
       else takeOver(r, t);
       return lobby(ctx);
@@ -436,7 +453,8 @@ function schedule(ctx: Ctx): void {
   if (JSON.stringify(r.clock) !== before) send(ctx, '*', timerMsg(r, ctx.now));
 }
 
-function wakeAt(r: RoomState): number | null {
+/** When the room needs its next tick (null = nothing due, or no human connected: paused). */
+export function roomWakeAt(r: RoomState): number | null {
   // nobody human connected: pause the room until someone comes back
   if (!r.seats.some((s) => !s.bot && s.connected)) return null;
   const times = [r.act?.at, r.clock?.at].filter((x): x is number => typeof x === 'number');

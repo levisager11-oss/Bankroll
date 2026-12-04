@@ -1,0 +1,23 @@
+# Cloudflare Worker for Bankroll online rooms. Deploy from this folder: npx wrangler deploy
+name = "bankroll-rooms"
+main = "src/index.ts"
+compatibility_date = "2026-11-25"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://bankroll.playtoki.app"
+# Cleanup times in seconds (tests make them short with --var)
+IDLE_TIMEOUT_S = "1800"
+GAMEOVER_TIMEOUT_S = "900"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+# Free plan: SQLite-backed Durable Objects only
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[observability]
+enabled = true

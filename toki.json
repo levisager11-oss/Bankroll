@@ -1,0 +1,182 @@
+{
+  "title": "Bankroll",
+  "slug": "bankroll",
+  "description": "Buy streets, build shops and towers, and outplay your rivals in a 3D board game on a wooden table. Play against computers or with up to 8 friends online.",
+  "description_de": "Kaufe Strassen, baue Läden und Türme und überliste deine Mitspieler in einem 3D-Brettspiel auf einem Holztisch. Spiele gegen Computer oder online mit bis zu 8 Freunden.",
+  "controls": "Tap or click the buttons at the bottom to roll, buy, bid and trade. Tap a field on the board to see its card. Drag to turn the board, pinch or scroll to zoom.",
+  "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
+  "category": "strategy",
+  "engine": "Three.js",
+  "version": "1.0",
+  "update_title": "Bankroll is here",
+  "notes": [
+    "Play against 1 to 7 computers (easy, normal or hard) or online with friends.",
+    "Two boards: big with 40 fields, small with 28 fields for quicker games.",
+    "Auctions, trades, shops and towers, and a City Park jackpot as a house rule.",
+    "Your game is saved after every move: press Continue to pick it up again."
+  ],
+  "cover_image": "cover.png",
+  "score_order": "high",
+  "score_format": "points",
+  "multiplayer": true,
+  "max_players": 8,
+  "folder": "dist",
+  "achievements": [
+    {
+      "id": "first-field",
+      "name": "Landlord",
+      "name_de": "Vermieter",
+      "description": "Buy your first field.",
+      "description_de": "Kaufe dein erstes Feld.",
+      "icon": "🔑"
+    },
+    {
+      "id": "auction-win",
+      "name": "Going, going, gone",
+      "name_de": "Zum Ersten, zum Zweiten",
+      "description": "Win an auction.",
+      "description_de": "Gewinne eine Versteigerung.",
+      "icon": "🔨"
+    },
+    {
+      "id": "trade",
+      "name": "Deal!",
+      "name_de": "Abgemacht!",
+      "description": "Make a trade with another player.",
+      "description_de": "Mache einen Tausch mit einem anderen Spieler.",
+      "icon": "🤝"
+    },
+    {
+      "id": "district",
+      "name": "Whole block",
+      "name_de": "Ganzer Block",
+      "description": "Own every field of a district.",
+      "description_de": "Besitze alle Felder eines Viertels.",
+      "icon": "🏘️"
+    },
+    {
+      "id": "tower",
+      "name": "Sky high",
+      "name_de": "Hoch hinaus",
+      "description": "Build a tower.",
+      "description_de": "Baue einen Turm.",
+      "icon": "🏙️"
+    },
+    {
+      "id": "jackpot",
+      "name": "Picnic money",
+      "name_de": "Picknickgeld",
+      "description": "Win the City Park jackpot.",
+      "description_de": "Gewinne den Jackpot im Stadtpark.",
+      "icon": "🌳"
+    },
+    {
+      "id": "big-rent",
+      "name": "Rent day",
+      "name_de": "Zahltag",
+      "description": "Collect 500 or more rent at once.",
+      "description_de": "Kassiere 500 oder mehr Miete auf einmal.",
+      "icon": "💰"
+    },
+    {
+      "id": "bankrupt-someone",
+      "name": "Hostile takeover",
+      "name_de": "Übernahme",
+      "description": "Make another player go bankrupt.",
+      "description_de": "Bringe einen anderen Spieler in den Bankrott.",
+      "icon": "📉"
+    },
+    {
+      "id": "first-win",
+      "name": "First win",
+      "name_de": "Erster Sieg",
+      "description": "Win a game.",
+      "description_de": "Gewinne ein Spiel.",
+      "icon": "🏆"
+    },
+    {
+      "id": "win-compact",
+      "name": "Small town hero",
+      "name_de": "Kleinstadtheld",
+      "description": "Win on the small board (28 fields).",
+      "description_de": "Gewinne auf dem kleinen Brett (28 Felder).",
+      "icon": "🗺️"
+    },
+    {
+      "id": "win-big",
+      "name": "Big city boss",
+      "name_de": "Grossstadtboss",
+      "description": "Win on the big board (40 fields).",
+      "description_de": "Gewinne auf dem grossen Brett (40 Felder).",
+      "icon": "🌆"
+    },
+    {
+      "id": "clean-win",
+      "name": "Never towed",
+      "name_de": "Nie abgeschleppt",
+      "description": "Win without ever going to the Impound Lot.",
+      "description_de": "Gewinne, ohne je auf den Abschlepphof zu müssen.",
+      "icon": "🚗"
+    },
+    {
+      "id": "win-online",
+      "name": "Among friends",
+      "name_de": "Unter Freunden",
+      "description": "Win an online game against another person.",
+      "description_de": "Gewinne ein Online-Spiel gegen eine andere Person.",
+      "icon": "🌐"
+    },
+    {
+      "id": "beat-hard",
+      "name": "Outsmarted",
+      "name_de": "Ausgetrickst",
+      "description": "Win against a hard computer.",
+      "description_de": "Gewinne gegen einen schweren Computer.",
+      "icon": "🧠"
+    },
+    {
+      "id": "wins-5",
+      "name": "Regular",
+      "name_de": "Stammgast",
+      "description": "Win 5 games that count for the high scores.",
+      "description_de": "Gewinne 5 Spiele, die für die Bestenliste zählen.",
+      "icon": "⭐"
+    },
+    {
+      "id": "wins-25",
+      "name": "City tycoon",
+      "name_de": "Stadtmogul",
+      "description": "Win 25 games that count for the high scores.",
+      "description_de": "Gewinne 25 Spiele, die für die Bestenliste zählen.",
+      "icon": "👑"
+    }
+  ],
+  "boards": [
+    {
+      "id": "",
+      "name": "Biggest fortune",
+      "name_de": "Grösstes Vermögen"
+    },
+    {
+      "id": "wins",
+      "name": "Most wins",
+      "name_de": "Meiste Siege",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "hard-fortune",
+      "name": "Fortune vs hard computers",
+      "name_de": "Vermögen gegen schwere Computer",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "fastest-win",
+      "name": "Fastest knockout win (rounds)",
+      "name_de": "Schnellster K.-o.-Sieg (Runden)",
+      "score_order": "low",
+      "score_format": "points"
+    }
+  ]
+}
