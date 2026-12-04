@@ -367,7 +367,7 @@ export class GameNight {
       B.add(new THREE.PlaneGeometry(3.96, 5.0), PR, { y: 0.222, z: 0.18, rx: -Math.PI / 2, uv: region('pad') });
       B.add(rbox(4.06, 0.3, 0.45, 0.06), PL, { y: 0.15, z: -2.5, color: 0xb8423a });
     });
-    const pencil = { x: 2.9, z: h + 2.0, yaw: 0.45 };
+    const pencil = { x: 2.4, z: h + 5.2, yaw: 0.45 };
     foot('pencil', pencil.x, pencil.z, 3.3, 0.2, pencil.yaw);
     B.in({ x: pencil.x, z: pencil.z, ry: pencil.yaw }, () => {
       const r = 0.17;

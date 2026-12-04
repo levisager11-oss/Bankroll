@@ -7,13 +7,13 @@
   "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
   "category": "strategy",
   "engine": "Three.js",
-  "version": "1.0",
-  "update_title": "Bankroll is here",
+  "version": "1.1",
+  "update_title": "A whole new look",
   "notes": [
-    "Play against 1 to 7 computers (easy, normal or hard) or online with friends.",
-    "Two boards: big with 40 fields, small with 28 fields for quicker games.",
-    "Auctions, trades, shops and towers, and a City Park jackpot as a house rule.",
-    "Your game is saved after every move: press Continue to pick it up again."
+    "Menus, buttons and panels now look like parts from the game box: paper money, title deed cards, cardboard tokens and ink stamps.",
+    "The board is much sharper on phones: names and prices are easy to read, also up close.",
+    "The table is set for game night: the game box, the bank with paper money, a score pad, drinks and snacks under a warm lamp.",
+    "When a game ends, the whole board stays in view above the final scores."
   ],
   "cover_image": "cover.jpg",
   "screenshots": [

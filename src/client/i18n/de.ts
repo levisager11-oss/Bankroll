@@ -93,6 +93,7 @@ export const de: Record<keyof typeof en, string> = {
   players: 'Spieler',
   hostBadge: 'Gastgeber',
   youBadge: 'Du',
+  titleDeed: 'Besitzurkunde',
   awayBadge: 'Weg',
   computerBadge: 'Computer',
   addComputer: 'Computer dazu',

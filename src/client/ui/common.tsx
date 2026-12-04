@@ -1,6 +1,9 @@
-// Small shared UI pieces: buttons, segmented choices, sheets, bank notes, vehicle pictures.
+// Small shared UI pieces: buttons (cardboard tokens), segmented choices, sheets, paper bills,
+// vehicle tokens.
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { reducedMotion } from '../app';
+import { Icon } from './icons';
 import type { ColorId, PieceId } from '../../engine/types';
 import { PLAYER_COLORS } from '../core/colors';
 import { useStore } from '../core/store';
@@ -87,8 +90,8 @@ export function Sheet(props: { title?: ComponentChildren; onClose?: () => void; 
           <div class="sheet-head">
             <h2>{props.title}</h2>
             {props.onClose && (
-              <button type="button" class="icon-btn" aria-label={t('close')} onClick={props.onClose} data-testid="sheet-close">
-                ✕
+              <button type="button" class="icon-btn sheet-x" aria-label={t('close')} onClick={props.onClose} data-testid="sheet-close">
+                <Icon name="close" size={20} />
               </button>
             )}
           </div>
@@ -99,14 +102,54 @@ export function Sheet(props: { title?: ComponentChildren; onClose?: () => void; 
   );
 }
 
-/** Cash printed on a little bank note. */
-export function Note(props: { amount: number; small?: boolean; class?: string }) {
+/** Counts a number up or down to `target` (quick, like bills being counted out). */
+export function useCountUp(target: number): number {
+  const [shown, setShown] = useState(target);
+  const cur = useRef(target);
+  useEffect(() => {
+    const from = cur.current;
+    if (from === target) return;
+    if (reducedMotion()) {
+      cur.current = target;
+      setShown(target);
+      return;
+    }
+    const t0 = performance.now();
+    const dur = Math.min(900, 320 + Math.abs(target - from) * 0.6);
+    let raf = 0;
+    const tick = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur);
+      const v = Math.round(from + (target - from) * (1 - Math.pow(1 - k, 3)));
+      cur.current = v;
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return shown;
+}
+
+/** Bill colour by amount: the richer, the bigger the note on top of the pile. */
+export function billTier(n: number): string {
+  if (n >= 1000) return 'gold';
+  if (n >= 500) return 'green';
+  if (n >= 200) return 'blue';
+  if (n >= 50) return 'pink';
+  return 'white';
+}
+
+/** Cash as a paper bill (a banded stack with `stack`), counting when it changes with `count`. */
+export function Note(props: { amount: number; small?: boolean; stack?: boolean; count?: boolean; class?: string }) {
+  const shown = useCountUp(props.amount);
+  const n = props.count ? shown : props.amount;
+  const rolling = props.count && shown !== props.amount;
   return (
-    <span class={`note ${props.small ? 'note-small' : ''} ${props.class ?? ''}`}>
-      <span class="note-seal" aria-hidden="true">
+    <span class={`bill bill-${billTier(n)} ${props.small ? 'bill-small' : ''} ${props.stack ? 'bill-stack' : ''} ${rolling ? 'bill-rolling' : ''} ${props.class ?? ''}`}>
+      <span class="bill-seal" aria-hidden="true">
         $
       </span>
-      <span class="note-num">{money(props.amount).replace('$', '')}</span>
+      <span class="bill-num">{money(n).replace('$', '').trim()}</span>
     </span>
   );
 }
@@ -140,7 +183,7 @@ export function Countdown(props: { endsAt: number | null; total?: number }) {
   if (s === null) return null;
   return (
     <span class={`countdown ${s <= 5 ? 'countdown-low' : ''}`} role="timer" aria-live="off">
-      ⏱ {t('timeLeft', { s })}
+      <Icon name="clock" size={16} /> {t('timeLeft', { s })}
     </span>
   );
 }

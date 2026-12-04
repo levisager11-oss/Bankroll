@@ -120,7 +120,15 @@ async function startLocal(page, { board = 'compact', bots = 1, ending = '12', sp
 
 /** Tap a field on the 3D board (through the canvas). */
 async function tapField(page, field) {
-  const p = await page.evaluate((f) => window.__bankroll.scene().screenOf(f), field);
+  const where = () => page.evaluate((f) => window.__bankroll.scene().screenOf(f), field);
+  const vp = page.viewportSize();
+  let p = await where();
+  // a field outside the picture (or under the panels): look at the whole board first
+  if (!p || p.x < 20 || p.x > vp.width - 20 || p.y < 90 || p.y > vp.height * 0.6) {
+    await click(page, 'btn-overview');
+    await page.waitForTimeout(1200);
+    p = await where();
+  }
   if (!p) return;
   await page.mouse.click(p.x, p.y);
   await page.waitForTimeout(250);
@@ -353,6 +361,34 @@ async function full(size) {
   await shot(page, size, 'full-game-over');
   const over = await has(page, 'game-over');
   if (!over) problems.push(`[${size.name}] no game over screen`);
+  // the board stays in the picture above the result sheet
+  if (over) {
+    await page.waitForTimeout(1500);
+    const seen = await page.evaluate(() => {
+      const sc = window.__bankroll.scene();
+      const n = sc.geo.fields.length;
+      const top = document.querySelector('[data-testid="game-over"]').getBoundingClientRect().top;
+      const pts = [0, n / 4, n / 2, (3 * n) / 4].map((f) => sc.screenOf(f));
+      return { top, pts, pose: sc.rig.goal };
+    });
+    const inside = seen.pts.filter((p) => p && p.x > 0 && p.x < size.w && p.y > 0 && p.y < seen.top).length;
+    const portrait = size.h > size.w * 1.1;
+    if (inside < (portrait && seen.top > size.h * 0.3 ? 4 : 2)) problems.push(`[${size.name}] the board is not in view at game over: ${JSON.stringify(seen)}`);
+    // ...and it is really painted there (a style on the sheet once made the browser cut a hole into the 3D picture)
+    const ok = seen.pts.filter(Boolean);
+    const mid = { x: Math.round(ok.reduce((n, p) => n + p.x, 0) / ok.length), y: Math.round(ok.reduce((n, p) => n + p.y, 0) / ok.length) };
+    if (ok.length === 4 && mid.y < seen.top - 4 && mid.y > 0) {
+      const png = (await page.screenshot({ clip: { x: mid.x - 2, y: mid.y - 2, width: 4, height: 4 } })).toString('base64');
+      const rgb = await page.evaluate(async (b64) => {
+        const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d');
+        c.drawImage(bmp, 0, 0);
+        return [...c.getImageData(1, 1, 1, 1).data].slice(0, 3);
+      }, png);
+      const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g).slice(0, 3).map(Number));
+      if (rgb.every((v, i) => Math.abs(v - bg[i]) < 6)) problems.push(`[${size.name}] the board is not painted at game over (page colour at ${mid.x},${mid.y})`);
+    }
+  }
   console.log(`full game ${over ? 'finished' : 'NOT finished'} in ${Math.round((Date.now() - t0) / 1000)} s; states: ${[...seen].join(', ')}; trade proposed: ${proposed}; reload checked: ${reloaded}`);
   // rematch works
   if (over) {

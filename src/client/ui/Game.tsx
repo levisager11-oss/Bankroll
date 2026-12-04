@@ -8,6 +8,7 @@ import { NO_STORE, useStore } from '../core/store';
 import { current, setSession, type Session } from '../game/session';
 import { cardText, deckName, fieldTitle, lang, money, t } from '../i18n/index';
 import { Btn, Countdown, Note, PieceImg } from './common';
+import { Icon } from './icons';
 import { AuctionPanel, DebtPanel, GameOverPanel, IncomingTrade } from './Panels';
 
 export function useSession(): Session | null {
@@ -41,7 +42,7 @@ export function Game() {
         else if (bot) insets.bottom = Math.min(H * 0.5, H - bot.top);
       } else {
         if (top) insets.top = Math.min(H * 0.3, top.bottom);
-        if (bot) insets.bottom = Math.min(H * 0.55, H - bot.top);
+        if (bot) insets.bottom = Math.min(H * 0.68, H - bot.top);
       }
       sc.rig.setInsets(insets);
       sc.invalidate();
@@ -140,7 +141,7 @@ export function Game() {
         <PlayersStrip s={s} view={display} />
         <div class="hud-top-btns">
           <button type="button" class="round-btn" aria-label={t('menu')} title={t('menu')} onClick={() => openModal({ k: 'menu' })} data-testid="btn-menu">
-            ☰
+            <Icon name="menu" />
           </button>
         </div>
       </div>
@@ -151,7 +152,8 @@ export function Game() {
       <div class="side-btns">
         {free && (
           <button type="button" class="round-btn follow-btn" onClick={() => stage.scene?.rig.follow()} aria-label={t('follow')} data-testid="btn-follow">
-            🎯<span>{t('follow')}</span>
+            <Icon name="target" />
+            <span>{t('follow')}</span>
           </button>
         )}
         <button
@@ -168,10 +170,10 @@ export function Game() {
           }}
           data-testid="btn-overview"
         >
-          🗺️
+          <Icon name="map" />
         </button>
         <button type="button" class="round-btn" aria-label={t('log')} title={t('log')} onClick={() => openModal({ k: 'log' })} data-testid="btn-log">
-          📜
+          <Icon name="receipt" />
         </button>
         <SoundBtn />
       </div>
@@ -187,7 +189,7 @@ function SoundBtn() {
   const p = useStore(profile);
   return (
     <button type="button" class="round-btn" aria-label={p.sound ? t('mute') : t('unmute')} title={p.sound ? t('mute') : t('unmute')} onClick={() => setProfile((x) => ({ ...x, sound: !x.sound }))} data-testid="btn-sound">
-      {p.sound ? '🔊' : '🔇'}
+      <Icon name={p.sound ? 'sound' : 'mute'} />
     </button>
   );
 }
@@ -205,16 +207,31 @@ function PlayersStrip(props: { s: Session; view: GameView }) {
         const active = p.id === cur.id && view.phase.kind !== 'gameOver';
         return (
           <div class={`pchip ${active ? 'pchip-active' : ''} ${p.bankrupt ? 'pchip-out' : ''} ${p.id === s.seatId ? 'pchip-me' : ''}`} style={{ '--pc': PLAYER_COLORS[p.color] }} data-testid={`pchip-${p.id}`}>
-            <PieceImg piece={p.piece} color={p.color} size={34} />
+            <span class="pchip-token">
+              <PieceImg piece={p.piece} color={p.color} size={34} />
+              {active && (
+                <span class="turn-mark" title={t('yourTurn')}>
+                  <Icon name="pawn" size={18} />
+                </span>
+              )}
+            </span>
             <div class="pchip-text">
               <div class="pchip-name">
-                {active && <span class="turn-mark" aria-label={t('yourTurn')}>▶</span>}
                 {p.name}
-                {p.bot && <span class="mini" title={t('computerBadge')}>🤖</span>}
-                {away && <span class="mini" title={t('awayBadge')}>💤</span>}
+                {p.bot && (
+                  <span class="mini" title={t('computerBadge')}>
+                    <Icon name="robot" size={14} />
+                  </span>
+                )}
+                {away && (
+                  <span class="mini" title={t('awayBadge')}>
+                    <Icon name="zzz" size={14} />
+                  </span>
+                )}
               </div>
-              {p.bankrupt ? <span class="out-tag">{t('bankruptTag')}</span> : <Note amount={p.cash} small />}
+              {p.bankrupt ? <span class="out-tag">{t('bankruptTag')}</span> : <Note amount={p.cash} small stack count />}
             </div>
+            {p.id === s.seatId && <span class="you-stamp">{t('youBadge')}</span>}
             {fx.map((x) => (
               <span key={x.id} class={`cash-fx ${x.amount > 0 ? 'cash-plus' : 'cash-minus'}`}>
                 {x.amount > 0 ? '+' : '−'}
@@ -234,7 +251,11 @@ function InfoLine(props: { view: GameView }) {
   return (
     <div class="info-line">
       <span>{cap ? t('roundOf', { n: v.round, m: cap }) : t('round', { n: v.round })}</span>
-      {v.config.jackpot && <span>🌳 {t('jackpotPot', { amount: money(v.jackpot) })}</span>}
+      {v.config.jackpot && (
+        <span>
+          <Icon name="tree" size={14} /> {t('jackpotPot', { amount: money(v.jackpot) })}
+        </span>
+      )}
     </div>
   );
 }
@@ -258,10 +279,19 @@ function CardOverlay(props: { s: Session }) {
   return (
     <div class="card-overlay" onClick={() => props.s.showCard(null)} data-testid="card-overlay">
       <div class={`game-card game-card-${c.deck}`} key={c.id}>
-        <div class="game-card-deck">{deckName(c.deck, l)}</div>
-        <div class="game-card-title">{txt.title}</div>
-        <div class="game-card-text">{txt.text}</div>
-        {who && <div class="game-card-who">{who.name}</div>}
+        <div class="game-card-back" aria-hidden="true">
+          <span class="game-card-q">?</span>
+          <span class="game-card-backname">{deckName(c.deck, l)}</span>
+        </div>
+        <div class="game-card-front">
+          <div class="game-card-deck">
+            <Icon name={c.deck === 'luck' ? 'star' : 'receipt'} size={18} />
+            {deckName(c.deck, l)}
+          </div>
+          <div class="game-card-title">{txt.title}</div>
+          <div class="game-card-text">{txt.text}</div>
+          {who && <div class="game-card-who">{who.name}</div>}
+        </div>
       </div>
     </div>
   );
@@ -271,9 +301,13 @@ function LogPanel(props: { s: Session }) {
   const lines = props.s.log.slice(-5);
   return (
     <div class="log-panel" aria-hidden="true">
-      {lines.map((l) => (
-        <div key={l.id}>{l.text}</div>
-      ))}
+      {lines.length > 0 && (
+        <div class="receipt">
+          {lines.map((l) => (
+            <div key={l.id}>{l.text}</div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -330,11 +364,11 @@ function ActionArea(props: { s: Session; view: GameView; ready: boolean }) {
   const manage = (
     <div class="action-secondary">
       <Btn small onClick={() => openModal({ k: 'fields' })} testid="btn-my-fields">
-        🏘️ {t('myFields')}
+        <Icon name="houses" size={20} /> {t('myFields')}
       </Btn>
       {L.trade && L.trade.left > 0 && (
         <Btn small onClick={() => openModal({ k: 'trade' })} testid="btn-trade">
-          🤝 {t('trade')}
+          <Icon name="trade" size={20} /> {t('trade')}
         </Btn>
       )}
     </div>
@@ -351,19 +385,19 @@ function ActionArea(props: { s: Session; view: GameView; ready: boolean }) {
         {impounded && <p class="hint">{t('impoundedInfo')}</p>}
         <div class="action-main">
           <Btn kind="primary" big wide onClick={() => s.act({ type: 'roll' })} testid="btn-roll">
-            🎲 {impounded ? t('rollDoubles', { n: (mine?.impoundTries ?? 0) + 1 }) : t('roll')}
+            <Icon name="dice" size={28} /> {impounded ? t('rollDoubles', { n: (mine?.impoundTries ?? 0) + 1 }) : t('roll')}
           </Btn>
         </div>
         {impounded && (L.payFine !== null || L.usePass) && (
           <div class="action-row">
             {L.payFine !== null && (
               <Btn onClick={() => s.act({ type: 'payFine' })} testid="btn-pay-fine">
-                💵 {t('payFine', { amount: money(L.payFine) })}
+                <Icon name="cash" /> {t('payFine', { amount: money(L.payFine) })}
               </Btn>
             )}
             {L.usePass && (
               <Btn kind="gold" onClick={() => s.act({ type: 'usePass' })} testid="btn-use-pass">
-                🎫 {t('usePass')}
+                <Icon name="ticket" /> {t('usePass')}
               </Btn>
             )}
           </div>
@@ -381,22 +415,30 @@ function ActionArea(props: { s: Session; view: GameView; ready: boolean }) {
           <button type="button" class="mini-deed" style={{ '--dc': dist?.color ?? '#7a6a58' }} onClick={() => openModal({ k: 'deed', field: ph.field })} data-testid="btn-buy-deed">
             <span class="mini-deed-band" />
             <span>{t('buyQuestion', { field: fieldTitle(def) })}</span>
-            <span class="mini-deed-info">ⓘ</span>
+            <span class="mini-deed-info">
+              <Icon name="info" size={20} />
+            </span>
           </button>
           {turnTimer}
         </div>
         <div class="action-row">
           <Btn kind="primary" big disabled={!L.buy.affordable} onClick={() => s.act({ type: 'buy' })} testid="btn-buy">
-            🔑 {t('buyFor', { amount: money(L.buy.price) })}
+            <Icon name="key" size={24} /> {t('buyFor', { amount: money(L.buy.price) })}
           </Btn>
           <Btn big onClick={() => s.act({ type: 'decline' })} testid="btn-decline">
-            {view.config.auctions ? `🔨 ${t('toAuction')}` : t('skipBuy')}
+            {view.config.auctions ? (
+              <>
+                <Icon name="gavel" size={24} /> {t('toAuction')}
+              </>
+            ) : (
+              t('skipBuy')
+            )}
           </Btn>
         </div>
         {!L.buy.affordable && <p class="hint">{t('notEnough')} · {t('raiseHint')}</p>}
         <div class="action-secondary">
           <Btn small onClick={() => openModal({ k: 'fields' })} testid="btn-my-fields">
-            🏘️ {t('myFields')}
+            <Icon name="houses" size={20} /> {t('myFields')}
           </Btn>
         </div>
       </div>
@@ -411,7 +453,7 @@ function ActionArea(props: { s: Session; view: GameView; ready: boolean }) {
         </div>
         <div class="action-main">
           <Btn kind="primary" big wide onClick={() => s.act({ type: 'endTurn' })} testid="btn-end-turn">
-            ✔ {t('endTurn')}
+            <Icon name="check" size={24} /> {t('endTurn')}
           </Btn>
         </div>
         {manage}

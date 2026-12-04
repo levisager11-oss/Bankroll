@@ -63,8 +63,9 @@ await jpg('shots/4-up-close.jpg');
 await look(geo[35].x * 0.55, geo[35].z * 0.55, 3.4, geo[35].rot + 0.55, 0.72);
 await page.evaluate(() => {
   const d = document.createElement('div');
-  d.setAttribute('style', 'position:fixed;left:0;right:0;margin:0 auto;width:max-content;white-space:nowrap;bottom:40px;transform:rotate(-2deg);background:#fbf5e4;border-radius:22px;padding:14px 34px 18px;box-shadow:0 10px 0 rgba(60,40,20,.28),0 24px 50px rgba(0,0,0,.35);z-index:99');
-  d.innerHTML = '<h1 class="logo" style="font-size:92px;margin:0;line-height:1.1"><span class="logo-b" style="border-radius:20px;padding:0 18px;margin-right:8px;box-shadow:0 7px 0 #17452a">B</span>ANKROLL</h1>';
+  d.setAttribute('style', 'position:fixed;left:0;right:0;margin:0 auto;width:max-content;white-space:nowrap;bottom:54px;z-index:99;filter:drop-shadow(0 22px 26px rgba(0,0,0,.45))');
+  const letters = 'BANKROLL'.split('').map((ch, i) => `<span class="logo-l logo-l${i}">${ch}</span>`).join('');
+  d.innerHTML = `<h1 class="logo" style="font-size:128px;margin:0"><span class="logo-sign">${letters}</span><span class="logo-seal">$</span></h1>`;
   document.body.appendChild(d);
 });
 await page.waitForTimeout(800);

@@ -91,6 +91,7 @@ export const en = {
   players: 'Players',
   hostBadge: 'Host',
   youBadge: 'You',
+  titleDeed: 'Title deed',
   awayBadge: 'Away',
   computerBadge: 'Computer',
   addComputer: 'Add computer',

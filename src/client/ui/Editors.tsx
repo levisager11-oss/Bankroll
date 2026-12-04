@@ -6,6 +6,7 @@ import { PLAYER_COLORS } from '../core/colors';
 import { t } from '../i18n/index';
 import { play } from '../audio/sfx';
 import { Field, PieceImg, Seg, Toggle } from './common';
+import { Icon } from './icons';
 
 export function NameInput(props: { value: string; onChange: (v: string) => void; testid?: string }) {
   return (
@@ -42,7 +43,11 @@ export function PiecePicker(props: { piece: PieceId; color: ColorId; taken?: Pie
           >
             <PieceImg piece={p} color={props.color} size={46} />
             <span>{t(`piece_${p}` as never)}</span>
-            {taken && <span class="taken-mark">✕</span>}
+            {taken && (
+              <span class="taken-mark">
+                <Icon name="close" size={14} />
+              </span>
+            )}
           </button>
         );
       })}
@@ -71,7 +76,7 @@ export function ColorPicker(props: { color: ColorId; taken?: ColorId[]; onChange
               props.onChange(c);
             }}
           >
-            {c === props.color ? '✓' : taken ? '✕' : ''}
+            {c === props.color ? <Icon name="check" size={20} /> : taken ? <Icon name="close" size={16} /> : null}
           </button>
         );
       })}
@@ -145,11 +150,18 @@ export function RulesEditor(props: { value: RulesValue; onChange: (v: Partial<Ru
       <button type="button" class={`expander ${open ? 'open' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)} data-testid="rules-expander">
         <span>{t('rules')}</span>
         <span class="expander-sum">
-          {t(`money_${v.startMoney}`)} · {v.auctions ? '🔨' : '—'} · {v.jackpot ? '🌳' : '—'}
-          {props.showTimer !== false && v.turnTimer ? ` · ⏱ ${v.turnTimer}s` : ''}
+          {t(`money_${v.startMoney}`)}
+          {v.auctions && <Icon name="gavel" size={16} />}
+          {v.jackpot && <Icon name="tree" size={16} />}
+          {props.showTimer !== false && v.turnTimer ? (
+            <>
+              <Icon name="clock" size={16} />
+              {v.turnTimer}s
+            </>
+          ) : null}
         </span>
         <span class="expander-arrow" aria-hidden="true">
-          ▾
+          <Icon name="down" size={16} />
         </span>
       </button>
       {open && (

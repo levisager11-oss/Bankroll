@@ -8,6 +8,7 @@ import { current, Session, setSession } from '../game/session';
 import { lang, t, type TextKey } from '../i18n/index';
 import { net } from '../net/index';
 import { Btn, Field, PieceImg, Seg } from './common';
+import { Icon } from './icons';
 import { ProfileEditor, RulesEditor } from './Editors';
 
 const clean = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -78,7 +79,7 @@ export function Online(props: { initialCode?: string }) {
       <div class="panel paper">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={() => go('title')} testid="btn-back">
-            ← {t('back')}
+            <Icon name="back" size={18} /> {t('back')}
           </Btn>
           <h2>{t('onlineTitle')}</h2>
         </div>
@@ -96,12 +97,14 @@ export function Online(props: { initialCode?: string }) {
                 setBusy(false);
               }}
             >
-              ✨ {t('createRoom')}
+              <Icon name="spark" /> {t('createRoom')}
             </Btn>
             <p class="hint">{t('createInfo')}</p>
           </div>
-          <div class="online-box">
-            <h3>{t('joinRoom')}</h3>
+          <div class="online-box online-join">
+            <h3>
+              <Icon name="ticket" /> {t('joinRoom')}
+            </h3>
             <div class="join-row">
               <input
                 class="text-input code-input"
@@ -128,7 +131,7 @@ export function Online(props: { initialCode?: string }) {
             {busy && <p class="hint">{t('connecting')}</p>}
             {recent && recent !== code && (
               <Btn small onClick={() => join(recent)} testid="btn-rejoin">
-                ↩ {t('rejoin')} {recent}
+                <Icon name="again" size={18} /> {t('rejoin')} {recent}
               </Btn>
             )}
           </div>
@@ -243,16 +246,24 @@ export function Lobby() {
       <div class="panel paper">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={leave} testid="btn-leave-room">
-            ← {t('leaveRoom')}
+            <Icon name="back" size={18} /> {t('leaveRoom')}
           </Btn>
           <h2>{t('lobby')}</h2>
         </div>
         <div class="panel-body">
           {s.netStatus === 'reconnecting' && <p class="warn">{t('reconnecting')}</p>}
           <div class="room-code-box">
-            <div class="hint">{t('invite')}</div>
-            <div class="room-code" data-testid="room-code">
-              {code}
+            <div class="ticket">
+            <div class="ticket-main">
+              <div class="ticket-label">{t('invite')}</div>
+              <div class="room-code" data-testid="room-code">
+                {code}
+              </div>
+            </div>
+            <div class="ticket-stub" aria-hidden="true">
+              <Icon name="people" size={22} />
+              <b>2–8</b>
+            </div>
             </div>
             <div class="menu-row">
               <Btn
@@ -263,10 +274,10 @@ export function Lobby() {
                 }}
                 testid="btn-copy-code"
               >
-                📋 {t('copy')}
+                <Icon name="copy" size={20} /> {t('copy')}
               </Btn>
               <Btn small onClick={share} testid="btn-share">
-                📤 {t('share')}
+                <Icon name="share" size={20} /> {t('share')}
               </Btn>
             </div>
             {copyMsg && (
@@ -284,11 +295,16 @@ export function Lobby() {
               <li class={`seat ${seat.id === s.seatId ? 'seat-me' : ''}`}>
                 <PieceImg piece={seat.piece} color={seat.color} size={40} />
                 <span class="seat-name">
-                  {seat.bot && isHost ? `🤖 ${seat.name}` : seat.name}
+                  {seat.bot && isHost && <Icon name="robot" size={18} />}
+                  {seat.name}
                   <span class="badges">
                     {seat.id === lb.hostSeat && <span class="badge">{t('hostBadge')}</span>}
                     {seat.id === s.seatId && <span class="badge badge-me">{t('youBadge')}</span>}
-                    {seat.bot && !isHost && <span class="badge">🤖 {t(`level_${seat.bot}`)}</span>}
+                    {seat.bot && !isHost && (
+                      <span class="badge">
+                        <Icon name="robot" size={14} /> {t(`level_${seat.bot}`)}
+                      </span>
+                    )}
                     {!seat.bot && !seat.connected && <span class="badge badge-away">{t('awayBadge')}</span>}
                   </span>
                 </span>
@@ -296,7 +312,7 @@ export function Lobby() {
                   <span class="seat-tools">
                     <Seg value={seat.bot} onChange={(level) => s.send({ type: 'setBotLevel', seatId: seat.id, level })} options={(['easy', 'normal', 'hard'] as const).map((x) => ({ value: x, label: t(`level_${x}`).slice(0, 1) }))} />
                     <button type="button" class="icon-btn" aria-label={t('remove')} onClick={() => s.send({ type: 'removeBot', seatId: seat.id })} data-testid={`remove-${seat.id}`}>
-                      ✕
+                      <Icon name="close" size={18} />
                     </button>
                   </span>
                 )}
@@ -308,7 +324,7 @@ export function Lobby() {
                     data-testid={`kick-${seat.id}`}
                     onClick={() => openModal({ k: 'confirm', text: t('kickConfirm', { name: seat.name }), danger: true, yesLabel: t('kick'), yes: () => s.send({ type: 'kick', seatId: seat.id }) })}
                   >
-                    ✕
+                    <Icon name="close" size={18} />
                   </button>
                 )}
               </li>
@@ -318,7 +334,7 @@ export function Lobby() {
             <div class="menu-row add-bot">
               <Seg value={botLevel} onChange={setBotLevel} options={(['easy', 'normal', 'hard'] as const).map((x) => ({ value: x, label: t(`level_${x}`) }))} />
               <Btn small onClick={() => s.send({ type: 'addBot', level: botLevel })} testid="btn-add-bot">
-                + {t('addComputer')}
+                <Icon name="plus" size={18} /> {t('addComputer')}
               </Btn>
             </div>
           )}
@@ -357,7 +373,7 @@ export function Lobby() {
             <>
               {lb.seats.length < 2 && <p class="hint center">{t('needTwo')}</p>}
               <Btn kind="primary" big wide disabled={lb.seats.length < 2} onClick={() => s.send({ type: 'start' })} testid="btn-start-online">
-                ▶ {t('startGame')}
+                <Icon name="play" /> {t('startGame')}
               </Btn>
             </>
           ) : (

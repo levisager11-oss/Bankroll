@@ -33,6 +33,8 @@ export class CameraRig {
   mode: 'follow' | 'free' = 'follow';
   /** The last follow goal, restored by follow(). */
   private followGoal: Pose = { ...this.cur };
+  /** Radius that the follow goal has to show (0 = none yet). */
+  private followR = 0;
   onModeChange: (mode: 'follow' | 'free') => void = () => {};
   /** Slow turn on the title screen. */
   idleSpin = false;
@@ -53,6 +55,12 @@ export class CameraRig {
   setInsets(i: Insets): void {
     this.insets = i;
     this.applyOffset();
+    // what the camera was asked to show has to fit the new free area too
+    // (e.g. the tall result sheet at game over)
+    if (this.followR > 0) {
+      this.followGoal.dist = Math.min(this.fitDistance(this.followR), this.maxDist());
+      if (this.mode === 'follow') this.goal.dist = this.followGoal.dist;
+    }
   }
 
   private applyOffset(): void {
@@ -88,6 +96,7 @@ export class CameraRig {
   lookAt(x: number, z: number, r: number, yaw: number, pitch = 0.98, instant = false): void {
     const goal: Pose = { x, z, yaw, pitch, dist: Math.min(this.fitDistance(r), this.maxDist()) };
     this.followGoal = goal;
+    this.followR = r;
     if (this.mode !== 'follow') return;
     this.goal = { ...goal };
     if (instant) this.cur = { ...goal };

@@ -13,6 +13,8 @@
     "rooms:dev": "cd worker && wrangler dev"
   },
   "dependencies": {
+    "@fontsource/alfa-slab-one": "^5.3.0",
+    "@fontsource/barlow-semi-condensed": "^5.3.0",
     "preact": "^11.2.0",
     "three": "^0.187.0"
   },
