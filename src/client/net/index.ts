@@ -1,3 +1,2 @@
-// The online rooms API used by the client. Integration switch (one line):
-// replace the export below with   export { net } from '../../net/index';
-export { net } from './loopback';
+// The online rooms API used by the client: the rooms server on Cloudflare (src/net).
+export { net } from '../../net/index';

@@ -201,6 +201,7 @@ export const de: Record<keyof typeof en, string> = {
   offersLeft: 'Noch {n} Angebote in diesem Zug',
   notTradable: 'Nicht tauschbar: Im Viertel stehen Gebäude.',
   emptyOffer: 'Füge dem Angebot etwas hinzu.',
+  tradeCoverDebt: 'Solange du Geld schuldest, muss ein Tausch genug Bargeld bringen, um es zu bezahlen.',
   noFieldsSide: 'Keine Felder',
   incomingTitle: '{name} bietet einen Tausch an',
   accept: 'Annehmen',

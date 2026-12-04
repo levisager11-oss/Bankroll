@@ -36,12 +36,12 @@ function ok(cond: unknown, what: string): void {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function until<T>(f: () => T | null | undefined | false, what: string, ms = 20_000): Promise<T> {
+async function until<T>(f: () => T | null | undefined | false, what: string | (() => string), ms = 20_000): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
     const v = f();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`timeout waiting for: ${what}`);
+    if (Date.now() > end) throw new Error(`timeout waiting for: ${typeof what === 'string' ? what : what()}`);
     await sleep(20);
   }
 }
@@ -338,7 +338,7 @@ async function main(): Promise<void> {
     ann.p.send({ type: 'addBot', level: 'normal' });
     bob.p.send({ type: 'setConfig', config: { rounds: 99 } }); // not the host
     await until(() => bob.p.errors.some((e) => e.code === 'not-allowed'), 'non-host config refused');
-    const lob = await until(() => (ann.p.lobby?.seats.length === 3 && ann.p.lobby.seats.find((s) => s.id === bob.p.seat)?.name === 'Bobby' ? ann.p.lobby : null), 'lobby with bot and renamed Bob');
+    const lob = await until(() => (ann.p.lobby?.seats.length === 3 && ann.p.lobby.seats.find((s) => s.id === bob.p.seat)?.name === 'Bobby' ? ann.p.lobby : null), () => `lobby with bot and renamed Bob; Ann has ${JSON.stringify(ann.p.lobby)}, errors ${JSON.stringify([...ann.p.errors, ...bob.p.errors])}, status ${ann.p.host.status}`);
     ok(lob.config.rounds === 12 && lob.config.board === 'compact', 'config applied');
     ok(lob.hostSeat === ann.p.seat, 'Ann hosts');
     ok(lob.seats.find((s) => s.id === bob.p.seat)?.color === 'green', 'Bob green');

@@ -214,5 +214,10 @@ export function validateTrade(g: PublicGame, offer: TradeOffer): string | null {
   if (!from || !to || from.bankrupt || to.bankrupt || from.id === to.id) return 'bad players';
   const empty = (s: TradeSide) => s.fields.length === 0 && s.cash === 0 && s.passes === 0;
   if (empty(offer.give) && empty(offer.take)) return 'empty offer';
-  return sideValid(g, from.id, offer.give) ?? sideValid(g, to.id, offer.take);
+  const bad = sideValid(g, from.id, offer.give) ?? sideValid(g, to.id, offer.take);
+  if (bad) return bad;
+  // Someone who owes money may only trade to pay it: no handing everything to a friend first.
+  const debt = g.phase.kind === 'debt' ? g.phase : g.phase.kind === 'trade' && g.phase.resume.kind === 'debt' ? g.phase.resume : null;
+  if (debt && debt.debtor === from.id && from.cash + offer.take.cash - offer.give.cash < debt.amount) return 'must cover debt';
+  return null;
 }

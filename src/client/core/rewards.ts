@@ -94,6 +94,8 @@ export interface GameContext {
   online: boolean;
   /** The player left before the end (or the game was not seen to the end). */
   abandoned: boolean;
+  /** People the host played for during most of the game (SeatInfo.auto): they don't count as opponents. */
+  absent?: string[];
 }
 
 export interface GameResult {
@@ -115,8 +117,16 @@ export function gameCounts(view: GameView, ctx: GameContext): boolean {
   if (view.phase.kind !== 'gameOver' || ctx.abandoned) return false;
   const meP = view.players.find((p) => p.id === ctx.me);
   if (!meP || meP.bot) return false;
-  return opponents(view, ctx.me).some((p) => p.bot !== 'easy');
+  return opponents(view, ctx.me).some((p) => p.bot !== 'easy' && !isAbsent(p, ctx));
 }
+
+/** A person the host played for during most of the game is no real opponent. */
+function isAbsent(p: PlayerState, ctx: GameContext): boolean {
+  return !p.bot && !!ctx.absent?.includes(p.id);
+}
+
+/** From this many moves made for them by the host, a person counts as absent. */
+export const ABSENT_AFTER = 8;
 
 /** Scores, achievements and new lifetime stats at game over. */
 export function endOfGame(view: GameView, ctx: GameContext, before: LifeStats): GameResult {
@@ -140,7 +150,7 @@ export function endOfGame(view: GameView, ctx: GameContext, before: LifeStats): 
     ach.push('first-win');
     ach.push(view.config.board === 'compact' ? 'win-compact' : 'win-big');
     if (meP.stats.timesImpounded === 0) ach.push('clean-win');
-    if (ctx.online && opp.some((p) => !p.bot)) ach.push('win-online');
+    if (ctx.online && opp.some((p) => !p.bot && !isAbsent(p, ctx))) ach.push('win-online');
     if (opp.some((p) => p.bot === 'hard')) ach.push('beat-hard');
   }
   if (won && counts) {

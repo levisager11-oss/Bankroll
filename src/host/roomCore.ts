@@ -17,6 +17,8 @@ export const MAX_SEATS = 8;
 export interface RoomSeat extends SeatInfo {
   /** Secret of a human seat (never sent to clients); null for bots. */
   token: string | null;
+  /** Left the room for good during a game (not sent to clients). */
+  left?: boolean;
 }
 
 export interface RoomState {
@@ -115,7 +117,7 @@ export function roomStep(room: RoomState, input: RoomInput, now: number): RoomRe
 
 /** Lobby info as sent to clients. */
 export function publicSeats(r: RoomState): SeatInfo[] {
-  return r.seats.map(({ token: _t, ...s }) => s);
+  return r.seats.map(({ token: _t, left: _l, ...s }) => s);
 }
 
 // ---------- internals ----------
@@ -185,6 +187,17 @@ export function cleanName(name: unknown, fallback: string): string {
   return Array.from(s).slice(0, MAX_NAME).join('').trim() || fallback;
 }
 
+/** A name nobody else at the table has: "Sam", then "Sam 2", "Sam 3", … */
+function uniqueName(r: RoomState, name: string, selfId?: string): string {
+  const used = new Set(r.seats.filter((x) => x.id !== selfId).map((x) => x.name.toLowerCase()));
+  if (!used.has(name.toLowerCase())) return name;
+  for (let i = 2; ; i++) {
+    const tail = ` ${i}`;
+    const n = Array.from(name).slice(0, MAX_NAME - tail.length).join('').trim() + tail;
+    if (!used.has(n.toLowerCase())) return n;
+  }
+}
+
 function botName(r: RoomState): string {
   const used = new Set(r.seats.map((s) => s.name));
   for (let i = 1; ; i++) if (!used.has(`Computer ${i}`)) return `Computer ${i}`;
@@ -214,7 +227,7 @@ function join(ctx: Ctx, input: Extract<RoomInput, { type: 'join' }>): string | u
     }
     s = {
       id: `s${r.nextSeat++}`,
-      name: cleanName(input.name, 'Player'),
+      name: uniqueName(r, cleanName(input.name, 'Player')),
       piece: freePiece(r, input.piece),
       color: freeColor(r, input.color),
       bot: null,
@@ -226,6 +239,7 @@ function join(ctx: Ctx, input: Extract<RoomInput, { type: 'join' }>): string | u
   } else {
     s.connected = true;
     s.away = false;
+    delete s.left;
     r.missed[s.id] = 0;
   }
   fixHost(r);
@@ -261,7 +275,7 @@ function onMessage(ctx: Ctx, seatId: string, msg: ClientMessage): void {
       return lobby(ctx);
     case 'setSeat':
       if (!inLobby) return deny('not-allowed');
-      if (msg.name !== undefined) s.name = cleanName(msg.name, s.name);
+      if (msg.name !== undefined) s.name = uniqueName(r, cleanName(msg.name, s.name), s.id);
       if (msg.piece && msg.piece !== s.piece) {
         if (r.seats.some((x) => x.piece === msg.piece) || !PIECES.includes(msg.piece)) return deny('piece-taken');
         s.piece = msg.piece;
@@ -308,6 +322,7 @@ function onMessage(ctx: Ctx, seatId: string, msg: ClientMessage): void {
       } else {
         s.connected = false;
         s.away = true;
+        s.left = true;
       }
       fixHost(r);
       return lobby(ctx);
@@ -317,6 +332,9 @@ function onMessage(ctx: Ctx, seatId: string, msg: ClientMessage): void {
       return startGame(ctx);
     case 'rematch':
       if (!isHost || r.game?.phase.kind !== 'gameOver') return deny('not-allowed');
+      // people who left the room are not dealt in again
+      if (r.seats.filter((x) => !x.left).length < 2) return deny('need-two-players');
+      r.seats = r.seats.filter((x) => !x.left);
       return startGame(ctx);
     default:
       return deny('unknown-message');
@@ -338,6 +356,12 @@ function takeOver(r: RoomState, s: RoomSeat): void {
 
 function startGame(ctx: Ctx): void {
   const r = ctx.r;
+  // Someone who is not here when the game starts is played for until they come back,
+  // so the table never waits for an empty chair.
+  for (const s of r.seats) {
+    if (!s.bot && !s.connected) s.away = true;
+    delete s.auto;
+  }
   const setups: PlayerSetup[] = r.seats.map((s) => ({ id: s.id, name: s.name, piece: s.piece, color: s.color, bot: s.bot }));
   r.games++;
   r.game = createGame(r.config, setups, mixSeed(r.seed, r.games));
@@ -351,7 +375,7 @@ function startGame(ctx: Ctx): void {
 }
 
 /** Apply an action; errors go back to `errTo`. */
-function play(ctx: Ctx, a: Action, errTo: string | null): boolean {
+function play(ctx: Ctx, a: Action, errTo: string | null, byComputer = false): boolean {
   const r = ctx.r;
   if (!r.game) return false;
   const res = applyAction(r.game, a);
@@ -360,8 +384,11 @@ function play(ctx: Ctx, a: Action, errTo: string | null): boolean {
     return false;
   }
   r.game = res.state;
+  // at the end, everyone first learns who really played (SeatInfo.auto)
+  if (res.state.phase.kind === 'gameOver') lobby(ctx);
+  // The guard only watches computer moves: what people do must never switch the computers off.
   if (r.guard.turn !== r.game.turns) r.guard = { turn: r.game.turns, count: 0 };
-  r.guard.count++;
+  if (byComputer) r.guard.count++;
   update(ctx, res.events);
   return true;
 }
@@ -380,6 +407,7 @@ function tick(ctx: Ctx): void {
         r.missed[c.playerId] = (r.missed[c.playerId] ?? 0) + 1;
         const s = seat(r, c.playerId);
         if (s && r.missed[c.playerId] >= TIMINGS.missedTurnsAway) s.away = true;
+        if (s && !s.bot) s.auto = (s.auto ?? 0) + 1;
       }
       play(ctx, { type: 'timeout', kind: c.kind }, null);
       if (c.kind === 'turn') lobby(ctx);
@@ -401,10 +429,11 @@ function computerMove(ctx: Ctx, pid: string): void {
     a = chooseBotAction(g, pid, s.bot, makeRng(mixSeed(r.seed, r.games, g.seq, idx)));
   } else {
     a = autoAction(g, pid);
+    if (!s.bot) s.auto = (s.auto ?? 0) + 1;
   }
-  if (a && !play(ctx, a, null)) {
+  if (a && !play(ctx, a, null, true)) {
     const fallback = autoAction(g, pid);
-    if (fallback) play(ctx, fallback, null);
+    if (fallback) play(ctx, fallback, null, true);
   }
 }
 

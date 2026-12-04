@@ -561,8 +561,10 @@ function transferTrade(g: GameState, o: TradeOffer): void {
   to.cash += o.give.cash - o.take.cash;
   for (const i of o.give.fields) g.fields[i].owner = to.id;
   for (const i of o.take.fields) g.fields[i].owner = from.id;
-  to.passes.push(...from.passes.splice(from.passes.length - o.give.passes, o.give.passes));
-  from.passes.push(...to.passes.splice(to.passes.length - o.take.passes, o.take.passes));
+  const given = from.passes.splice(from.passes.length - o.give.passes, o.give.passes);
+  const taken = to.passes.splice(to.passes.length - o.take.passes, o.take.passes);
+  to.passes.push(...given);
+  from.passes.push(...taken);
   from.stats.tradesMade++;
   to.stats.tradesMade++;
 }

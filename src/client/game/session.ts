@@ -8,7 +8,7 @@ import type { NetStatus, OnlineHost } from '../../net/types';
 import { profile, reducedMotion, setProfile, showToast, stage } from '../app';
 import { EventQueue } from '../core/eventQueue';
 import { randomToken, withToken } from '../core/profile';
-import { endOfGame, liveAchievements, type GameResult } from '../core/rewards';
+import { ABSENT_AFTER, endOfGame, liveAchievements, type GameResult } from '../core/rewards';
 import { clearSave, loadSave, writeSave } from '../core/save';
 import { Store } from '../core/store';
 import { tokiCall } from '../core/toki';
@@ -215,18 +215,25 @@ export class Session {
     if (me) {
       const ach = liveAchievements(events, view, me);
       this.sendAchievements(ach);
-      if (events.some((e) => e.t === 'gameOver') && !this.counted) this.finishGame(view);
+      // The end also counts when it happened while this player was reconnecting (a resync has
+      // no events), as long as this session saw the game running.
+      const over = view.phase.kind === 'gameOver';
+      if (over && !this.counted && (this.sawRunning || events.some((e) => e.t === 'gameOver'))) this.finishGame(view);
+      this.sawRunning = !over;
     }
     // my offer was answered
     if (this.sentOffer && events.some((e) => e.t === 'tradeAccepted' || e.t === 'tradeDeclined')) this.sentOffer = null;
     void this.lastGameKey;
   }
 
+  private sawRunning = false;
+
   private finishGame(view: GameView): void {
     if (!this.seatId) return;
     this.counted = true;
     const before = profile.value.stats;
-    const res = endOfGame(view, { me: this.seatId, online: this.kind === 'online', abandoned: false }, before);
+    const absent = (this.lobby?.seats ?? []).filter((x) => !x.bot && (x.auto ?? 0) >= ABSENT_AFTER).map((x) => x.id);
+    const res = endOfGame(view, { me: this.seatId, online: this.kind === 'online', abandoned: false, absent }, before);
     this.result = res;
     setProfile((p) => ({ ...p, stats: res.stats }));
     for (const s of res.scores) tokiCall((tk) => (s.board ? tk.score?.(s.points, s.board) : tk.score?.(s.points)));

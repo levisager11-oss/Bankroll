@@ -350,7 +350,7 @@ export function TradeBuilder(props: { to?: string; onClose: () => void }) {
         </div>
       )}
       <div class="sheet-foot">
-        <p class="hint">{reason === 'empty offer' ? t('emptyOffer') : t('offersLeft', { n: L.trade.left })}</p>
+        <p class="hint">{reason === 'empty offer' ? t('emptyOffer') : reason === 'must cover debt' ? t('tradeCoverDebt') : t('offersLeft', { n: L.trade.left })}</p>
         <Btn
           kind="primary"
           big

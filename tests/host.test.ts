@@ -109,6 +109,20 @@ describe('roomCore lobby', () => {
     expect(timeout.out[0].msg).toMatchObject({ type: 'error', code: 'bad-action' });
   });
 
+  it('two players never share a name', () => {
+    let room: RoomState = createRoom(1);
+    for (const token of ['a', 'b', 'c']) room = roomStep(room, { type: 'join', token, name: 'Player' }, 0).room;
+    expect(room.seats.map((s) => s.name)).toEqual(['Player', 'Player 2', 'Player 3']);
+    room = roomStep(room, { type: 'message', seatId: 's3', msg: { type: 'setSeat', name: 'player' } }, 0).room;
+    expect(room.seats[2].name).toBe('player 3');
+    room = roomStep(room, { type: 'message', seatId: 's3', msg: { type: 'setSeat', name: 'Twenty characters ok' } }, 0).room;
+    room = roomStep(room, { type: 'message', seatId: 's2', msg: { type: 'setSeat', name: 'Twenty characters ok' } }, 0).room;
+    expect(room.seats[1].name).toBe('Twenty characters 2');
+    // keeping your own name is fine
+    room = roomStep(room, { type: 'message', seatId: 's1', msg: { type: 'setSeat', name: 'Player' } }, 0).room;
+    expect(room.seats[0].name).toBe('Player');
+  });
+
   it('kick during a game hands the seat to a computer player', () => {
     let room = createRoom(1);
     room = roomStep(room, { type: 'join', token: 'a', name: 'A' }, 0).room;

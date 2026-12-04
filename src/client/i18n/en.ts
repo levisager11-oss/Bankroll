@@ -199,6 +199,7 @@ export const en = {
   offersLeft: '{n} offers left this turn',
   notTradable: 'Not tradable: the district has buildings.',
   emptyOffer: 'Add something to the offer.',
+  tradeCoverDebt: 'While you owe money, a trade has to bring in enough cash to pay it.',
   noFieldsSide: 'No fields',
   incomingTitle: '{name} offers a trade',
   accept: 'Accept',

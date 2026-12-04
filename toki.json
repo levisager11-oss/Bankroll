@@ -15,11 +15,18 @@
     "Auctions, trades, shops and towers, and a City Park jackpot as a house rule.",
     "Your game is saved after every move: press Continue to pick it up again."
   ],
-  "cover_image": "cover.png",
+  "cover_image": "cover.jpg",
+  "screenshots": [
+    "shots/1-your-turn.jpg",
+    "shots/2-first-roll.jpg",
+    "shots/3-the-board.jpg",
+    "shots/4-up-close.jpg"
+  ],
   "score_order": "high",
   "score_format": "points",
   "multiplayer": true,
   "max_players": 8,
+  "join_param": "room",
   "folder": "dist",
   "achievements": [
     {

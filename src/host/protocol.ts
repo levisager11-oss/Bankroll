@@ -13,6 +13,8 @@ export interface SeatInfo {
   connected: boolean;
   /** Human who is gone or timed out repeatedly: the host plays safe moves for them. */
   away: boolean;
+  /** Moves the host made for this human in the current game (while away or out of time). */
+  auto?: number;
 }
 
 export type ClientMessage =

@@ -7,7 +7,7 @@
 //
 // The dev hook window.__bankroll (enabled with ?e2e=1) is only used to READ state and to place
 // the camera for close-ups; every game action is a click on the real UI.
-import { execSync } from 'node:child_process';
+import { execSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { serve } from './serve.mjs';
@@ -19,7 +19,26 @@ const only = args.find((a) => a.startsWith('--only='))?.slice(7);
 const root = new URL('../../', import.meta.url).pathname;
 const OUT = `${root}e2e-shots`;
 mkdirSync(OUT, { recursive: true });
-if (!args.includes('--no-build')) execSync('npx vite build', { cwd: root, stdio: 'inherit' });
+// Online play goes through a local copy of the rooms server (wrangler dev), never the live one.
+const ROOMS_PORT = 8791;
+const ROOMS_URL = `http://127.0.0.1:${ROOMS_PORT}`;
+if (!args.includes('--no-build')) execSync('npx vite build', { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_ROOMS_URL: ROOMS_URL } });
+let rooms = null;
+async function startRooms() {
+  if (rooms) return;
+  rooms = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(ROOMS_PORT), '--ip', '127.0.0.1', '--persist-to', `${root}node_modules/.cache/e2e-rooms`], { cwd: `${root}worker`, stdio: 'ignore', detached: true });
+  for (let i = 0; i < 120; i++) {
+    try {
+      if ((await fetch(`${ROOMS_URL}/new`, { headers: { origin: 'http://127.0.0.1:1' } })).ok) return;
+    } catch {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error('the local rooms server did not start');
+}
+const stopRooms = () => {
+  if (rooms) try { process.kill(-rooms.pid); } catch {}
+  rooms = null;
+};
 
 const SIZES = [
   { name: '390x780', w: 390, h: 780 },
@@ -30,6 +49,7 @@ const SIZES = [
 const { server, url } = await serve(`${root}dist`);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const problems = [];
+await startRooms();
 
 async function newPage(size, lang = 'en', extra = {}) {
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 1, locale: lang === 'de' ? 'de-CH' : 'en-US', hasTouch: size.w < 900, ...extra });
@@ -388,30 +408,15 @@ async function models(size) {
   await ctx.close();
 }
 
-/** Two tabs in one browser: host creates a room, a friend joins by ?room=CODE. */
+/** Two browsers: the host creates a room, a friend joins by ?room=CODE. */
 async function online(size) {
-  const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: 1, hasTouch: true });
+  await startRooms();
+  const opts = { viewport: { width: size.w, height: size.h }, deviceScaleFactor: 1, hasTouch: true };
+  const ctx = await browser.newContext(opts);
+  const ctxB = await browser.newContext(opts);
   const a = await ctx.newPage();
-  const b = await ctx.newPage();
+  const b = await ctxB.newPage();
   for (const p of [a, b]) p.on('pageerror', (e) => problems.push(`[online] pageerror: ${e.message}`));
-  // the stand-in rooms server only reaches tabs of one browser, which share localStorage:
-  // give the friend's tab its own storage (kept across its reload) so it is a different player
-  await b.addInitScript(() => {
-    const k = '__friend_store';
-    const data = JSON.parse(sessionStorage.getItem(k) || '{}');
-    const save = () => sessionStorage.setItem(k, JSON.stringify(data));
-    const mem = {
-      getItem: (x) => (x in data ? data[x] : null),
-      setItem: (x, v) => ((data[x] = String(v)), save()),
-      removeItem: (x) => (delete data[x], save()),
-      clear: () => (Object.keys(data).forEach((x) => delete data[x]), save()),
-      key: (i) => Object.keys(data)[i] ?? null,
-      get length() {
-        return Object.keys(data).length;
-      },
-    };
-    Object.defineProperty(window, 'localStorage', { value: mem, configurable: true });
-  });
   await a.goto(`${url}/?e2e=1`);
   await a.waitForTimeout(400);
   await click(a, 'btn-play-online');
@@ -426,6 +431,31 @@ async function online(size) {
   await a.waitForTimeout(800);
   await shot(a, size, 'online-host-game');
   await shot(b, size, 'online-guest-game');
+  // both really play through the server: a few rounds, each at their own screen
+  const playTo = async (round) => {
+    const t0 = Date.now();
+    for (;;) {
+      for (const p of [a, b]) await step(p, { bidOnce: true, acceptTrades: false });
+      const st = await state(a);
+      if (st && (st.round >= round || st.phase === 'gameOver')) return;
+      if (Date.now() - t0 > 4 * 60 * 1000) {
+        problems.push(`[online] the game did not reach round ${round} (round ${st?.round})`);
+        return;
+      }
+    }
+  };
+  const agree = async (when) => {
+    await waitReady(a);
+    await waitReady(b);
+    await a.waitForTimeout(1500);
+    const [sa, sb] = [await state(a), await state(b)];
+    const pick = (x) => JSON.stringify({ seq: x?.seq, players: x?.players, fields: x?.fields });
+    if (pick(sa) !== pick(sb)) problems.push(`[online] the two players see different games ${when}`);
+  };
+  await playTo(3);
+  await agree('after 2 rounds');
+  await shot(a, size, 'online-host-round3');
+  await shot(b, size, 'online-guest-round3');
   // the guest leaves and comes back into the same seat
   const seatBefore = await b.evaluate(() => window.__bankroll.session()?.seatId);
   await b.reload(); // the link still has ?room=CODE: rejoins with the saved seat token
@@ -433,7 +463,11 @@ async function online(size) {
   await shot(b, size, 'online-guest-rejoined');
   const after = await b.evaluate(() => ({ view: !!window.__bankroll.view(), seat: window.__bankroll.session()?.seatId }));
   if (!after.view || after.seat !== seatBefore) problems.push(`[online] guest could not rejoin (${seatBefore} -> ${after.seat})`);
+  await playTo(5);
+  await agree('after the guest came back');
+  await shot(b, size, 'online-guest-round5');
   await ctx.close();
+  await ctxB.close();
 }
 
 const run = async (name, fn) => {
@@ -472,6 +506,7 @@ await run('full', async () => {
 
 await browser.close();
 server.close();
+stopRooms();
 if (problems.length) {
   console.log(`\n${problems.length} problem(s):`);
   for (const p of problems) console.log(' -', p);
