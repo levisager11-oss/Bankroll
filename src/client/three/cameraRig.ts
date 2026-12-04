@@ -36,6 +36,8 @@ export class CameraRig {
   onModeChange: (mode: 'follow' | 'free') => void = () => {};
   /** Slow turn on the title screen. */
   idleSpin = false;
+  /** Lowest pitch the player can turn to (keeps props from hiding the board, and the room in view). */
+  minPitch = 0.42;
 
   constructor() {
     this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
@@ -107,7 +109,7 @@ export class CameraRig {
   rotate(dx: number, dy: number): void {
     this.toFree();
     this.goal.yaw -= dx * 0.008;
-    this.goal.pitch = THREE.MathUtils.clamp(this.goal.pitch + dy * 0.006, 0.42, 1.45);
+    this.goal.pitch = THREE.MathUtils.clamp(this.goal.pitch + dy * 0.006, this.minPitch, 1.45);
   }
 
   pan(dx: number, dy: number): void {
@@ -121,9 +123,18 @@ export class CameraRig {
     this.clampGoal();
   }
 
+  /**
+   * Closest zoom: about two fields across the shorter side of the screen. Closer than that a
+   * phone would show part of one field (and magnify the print far past its resolution).
+   */
+  minDist(): number {
+    const tanV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    return Math.max(2.2, 1 / (tanV * Math.min(1, this.w / this.h)));
+  }
+
   zoom(factor: number): void {
     this.toFree();
-    this.goal.dist = THREE.MathUtils.clamp(this.goal.dist * factor, 2.2, this.maxDist());
+    this.goal.dist = THREE.MathUtils.clamp(this.goal.dist * factor, this.minDist(), this.maxDist());
   }
 
   private clampGoal(): void {

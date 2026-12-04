@@ -93,8 +93,8 @@ function pnoise(x: number, y: number, s: number, px: number, py: number): number
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 
-/** The table top: straight-grained planks with staggered end joints. Tiles in both directions. */
-function tableCanvas(size: number, planks: number, light: RGB, dark: RGB, seed: number): HTMLCanvasElement {
+/** The table top: straight-grained planks (with staggered end joints if `joints`). Tiles in both directions. */
+function tableCanvas(size: number, planks: number, light: RGB, dark: RGB, seed: number, joints = true): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const ctx = c.getContext('2d')!;
@@ -107,7 +107,7 @@ function tableCanvas(size: number, planks: number, light: RGB, dark: RGB, seed: 
     for (let x = 0; x < size; x++) {
       // Two boards per plank row, split at `joint`: each has its own tone and grain.
       const xs = (x - joint + size) % size;
-      const half = xs < size * (0.42 + hash(plank, 13, seed) * 0.16) ? 0 : 1;
+      const half = !joints || xs < size * (0.42 + hash(plank, 13, seed) * 0.16) ? 0 : 1;
       const id = plank * 2 + half;
       const tone = 0.9 + hash(id, 3, seed) * 0.2;
       const nx = x / size;
@@ -120,7 +120,7 @@ function tableCanvas(size: number, planks: number, light: RGB, dark: RGB, seed: 
       let t = 0.5 * streak + 0.22 * fine + 0.28 * rings;
       t = Math.max(0, Math.min(1, (t - 0.2) * 1.5));
       let k = tone;
-      if (dy < 1.5 || dy > plankH - 1.5 || xs < 1.5 || Math.abs(xs - size * (0.42 + hash(plank, 13, seed) * 0.16)) < 1.5) k *= 0.6;
+      if (dy < 1.5 || dy > plankH - 1.5 || (joints && (xs < 1.5 || Math.abs(xs - size * (0.42 + hash(plank, 13, seed) * 0.16)) < 1.5))) k *= 0.6;
       else if (dy < 3.5 || dy > plankH - 3.5) k *= 0.88;
       const i = (y * size + x) * 4;
       img.data[i] = Math.min(255, (light[0] + (dark[0] - light[0]) * t) * k);
@@ -138,6 +138,71 @@ const textures: THREE.Texture[] = [];
 /** All textures made here (re-uploaded after a lost WebGL context). */
 export function allTextures(): THREE.Texture[] {
   return textures;
+}
+
+/** Forget and free a texture made with canvasTexture (when it is replaced). */
+export function releaseTexture(t: THREE.Texture | null | undefined): void {
+  if (!t) return;
+  const i = textures.indexOf(t);
+  if (i >= 0) textures.splice(i, 1);
+  t.dispose();
+}
+
+const painted = new Set<PaintedTexture>();
+
+/**
+ * A texture drawn into a canvas whose pixels are given back as soon as they are on the GPU
+ * (a 4k canvas is 64 MB of memory on its own). It is drawn again when needed: a new language,
+ * a rule that changes the print, or a lost WebGL context (see restoreTextures).
+ */
+export class PaintedTexture {
+  readonly tex: THREE.CanvasTexture;
+  private readonly canvas: HTMLCanvasElement;
+  constructor(
+    readonly w: number,
+    readonly h: number,
+    private draw: (c: HTMLCanvasElement) => void,
+    opts: { srgb?: boolean; anisotropy?: number; repeat?: boolean; keep?: boolean } = {},
+  ) {
+    this.canvas = document.createElement('canvas');
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    if (opts.srgb !== false) this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.tex.wrapS = this.tex.wrapT = opts.repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+    this.tex.anisotropy = opts.anisotropy ?? 4;
+    if (!opts.keep) {
+      this.tex.onUpdate = () => {
+        this.canvas.width = this.canvas.height = 1;
+      };
+    }
+    painted.add(this);
+    this.redraw();
+  }
+
+  /** Draw again (optionally with a new drawing) and upload on the next frame. */
+  redraw(draw?: (c: HTMLCanvasElement) => void): void {
+    if (draw) this.draw = draw;
+    this.canvas.width = this.w;
+    this.canvas.height = this.h;
+    this.draw(this.canvas);
+    this.tex.needsUpdate = true;
+  }
+
+  /** Bytes on the GPU with mipmaps (RGBA). */
+  get bytes(): number {
+    return Math.round(this.w * this.h * 4 * (this.tex.generateMipmaps ? 4 / 3 : 1));
+  }
+
+  dispose(): void {
+    painted.delete(this);
+    this.tex.dispose();
+    this.canvas.width = this.canvas.height = 1;
+  }
+}
+
+/** After a lost WebGL context: draw the freed canvases again and re-upload everything. */
+export function restoreTextures(): void {
+  for (const p of painted) p.redraw();
+  for (const t of textures) t.needsUpdate = true;
 }
 
 export function canvasTexture(c: HTMLCanvasElement, repeat = 1, srgb = true): THREE.CanvasTexture {
@@ -177,7 +242,8 @@ export function materials(): Materials {
   const mid = canvasTexture(woodCanvas(256, 256, [205, 160, 108], [150, 102, 60], 23, { lines: 8 }));
   const dark = canvasTexture(woodCanvas(256, 256, [128, 84, 52], [78, 48, 28], 31, { lines: 10 }));
   const grain = canvasTexture(woodCanvas(256, 256, [255, 255, 255], [228, 224, 218], 41, { lines: 7 }));
-  const tableTex = canvasTexture(tableCanvas(1024, 6, [172, 122, 78], [118, 76, 46], 53), 5);
+  // long boards running the length of the table, no end joints
+  const tableTex = canvasTexture(tableCanvas(1024, 4, [172, 122, 78], [118, 76, 46], 53, false), 1);
   const paints = new Map<string, THREE.MeshStandardMaterial>();
   const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
   cache = {

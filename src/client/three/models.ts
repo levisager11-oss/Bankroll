@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { PieceId } from '../../engine/types';
+import { mergeGroup } from './batch';
 import { canvasTexture, materials } from './materials';
 import { FONT } from './boardPrint';
 
@@ -382,6 +383,7 @@ const BUILDERS: Record<PieceId, (paint: THREE.Material) => THREE.Group> = { taxi
 export function makePiece(piece: PieceId, color: string): THREE.Group {
   const inner = BUILDERS[piece](materials().paint(color));
   inner.scale.multiplyScalar(0.9);
+  mergeGroup(inner);
   const outer = new THREE.Group();
   outer.add(inner);
   outer.userData.piece = piece;
@@ -417,6 +419,7 @@ export function makeShop(): THREE.Group {
   g.add(roof);
   g.add(mesh(rbox(0.05, 0.07, 0.01, 0.004), M.woodDark, 0, 0.035, 0.071));
   g.add(mesh(rbox(0.13, 0.012, 0.035, 0.004), M.towerPaint, 0, 0.09, 0.082));
+  mergeGroup(g);
   return g;
 }
 
@@ -433,6 +436,7 @@ export function makeTower(): THREE.Group {
   for (let row = 0; row < 4; row++)
     for (const z of [-0.05, 0.05]) g.add(mesh(rbox(0.012, 0.05, 0.04, 0.006), M.glass, 0.128, 0.1 + row * 0.095, z));
   g.add(mesh(rbox(0.08, 0.07, 0.014, 0.006), M.woodDark, 0, 0.035, 0.11));
+  mergeGroup(g);
   return g;
 }
 
@@ -447,16 +451,20 @@ const PIP_LAYOUT: Record<number, [number, number][]> = {
   6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
 };
 
-let diceMats: THREE.Material[] | null = null;
+let diceMat: THREE.Material | null = null;
 /** Face order of BoxGeometry: +x, -x, +y, -y, +z, -z. Opposite faces add up to 7. */
 export const DIE_FACES = [2, 5, 1, 6, 3, 4];
 
-function dieMaterials(): THREE.Material[] {
-  if (diceMats) return diceMats;
-  diceMats = DIE_FACES.map((v) => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const ctx = c.getContext('2d')!;
+/** One texture with the six faces (3 x 2 cells of 256 px), so a die is one draw call. */
+function dieMaterial(): THREE.Material {
+  if (diceMat) return diceMat;
+  const c = document.createElement('canvas');
+  c.width = 768;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  DIE_FACES.forEach((v, f) => {
+    ctx.save();
+    ctx.translate((f % 3) * 256, Math.floor(f / 3) * 256);
     const grad = ctx.createRadialGradient(128, 128, 20, 128, 128, 190);
     grad.addColorStop(0, '#f2dcb4');
     grad.addColorStop(1, '#dfc092');
@@ -484,17 +492,34 @@ function dieMaterials(): THREE.Material[] {
       ctx.arc(x, y, v === 1 ? 30 : 23, 0, Math.PI * 2);
       ctx.fill();
     }
-    const tex = canvasTexture(c, 1);
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+    ctx.restore();
   });
-  return diceMats;
+  const tex = canvasTexture(c, 1);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 8;
+  diceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
+  return diceMat;
 }
 
 export const DIE_SIZE = 0.34;
 
+let dieGeo: THREE.BufferGeometry | null = null;
 export function makeDie(): THREE.Mesh {
-  const m = new THREE.Mesh(new RoundedBoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE, 4, 0.055), dieMaterials());
+  if (!dieGeo) {
+    dieGeo = new RoundedBoxGeometry(DIE_SIZE, DIE_SIZE, DIE_SIZE, 4, 0.055);
+    const uv = dieGeo.attributes.uv as THREE.BufferAttribute;
+    if (!dieGeo.index) dieGeo.setIndex([...Array(uv.count).keys()]);
+    const index = dieGeo.index!;
+    dieGeo.groups.forEach((gr, f) => {
+      const seen = new Set<number>();
+      for (let i = gr.start; i < gr.start + gr.count; i++) seen.add(index.getX(i));
+      const col = f % 3;
+      const row = Math.floor(f / 3);
+      for (const k of seen) uv.setXY(k, (col + uv.getX(k)) / 3, (1 - row + uv.getY(k)) / 2);
+    });
+    dieGeo.clearGroups();
+  }
+  const m = new THREE.Mesh(dieGeo, dieMaterial());
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
@@ -518,10 +543,12 @@ export function dieQuaternion(value: number, yaw: number): THREE.Quaternion {
 // ---------- card decks ----------
 
 export function deckFaceTexture(title: string, deck: 'news' | 'luck'): THREE.Texture {
+  // 512 px across a card about 1.1 units wide: as dense as the board print around it
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 372;
+  c.width = 512;
+  c.height = 744;
   const ctx = c.getContext('2d')!;
+  ctx.scale(2, 2);
   const base = deck === 'news' ? '#3d6fb6' : '#2e8a4a';
   ctx.fillStyle = '#f6eedb';
   ctx.fillRect(0, 0, 256, 372);
@@ -544,29 +571,44 @@ export function deckFaceTexture(title: string, deck: 'news' | 'luck'): THREE.Tex
   ctx.fillText(title.toUpperCase(), 128, 292);
   const tex = canvasTexture(c, 1);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = 8;
   return tex;
+}
+
+/** Reorder a box's faces into two groups, the top (+y) last: two draw calls instead of six. */
+function topAndSides(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+  const index = g.index!;
+  const top: number[] = [];
+  const rest: number[] = [];
+  g.groups.forEach((gr, f) => {
+    for (let i = gr.start; i < gr.start + gr.count; i++) (f === 2 ? top : rest).push(index.getX(i));
+  });
+  g.setIndex([...rest, ...top]);
+  g.clearGroups();
+  g.addGroup(0, rest.length, 0);
+  g.addGroup(rest.length, top.length, 1);
+  return g;
 }
 
 /** A stack of cards: box with a printed top. */
 export function makeDeck(w: number, h: number, tex: THREE.Texture): THREE.Group {
-  const M = materials();
   const g = new THREE.Group();
   const side = new THREE.MeshStandardMaterial({ color: 0xece1c8, roughness: 0.9 });
   const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
-  const box = new THREE.Mesh(new RoundedBoxGeometry(w, 0.12, h, 2, 0.02), [side, side, top, side, side, side]);
+  const box = new THREE.Mesh(topAndSides(new RoundedBoxGeometry(w, 0.12, h, 2, 0.02)), [side, top]);
   box.position.y = 0.06;
   box.castShadow = true;
   box.receiveShadow = true;
   g.add(box);
   // two slightly offset cards on top so it reads as a stack
   for (let i = 0; i < 2; i++) {
-    const card = new THREE.Mesh(new RoundedBoxGeometry(w, 0.012, h, 2, 0.005), [side, side, top, side, side, side]);
+    const card = new THREE.Mesh(topAndSides(new RoundedBoxGeometry(w, 0.012, h, 2, 0.005)), [side, top]);
     card.position.set(0.01 * (i ? -1 : 1), 0.126 + i * 0.012, 0.008 * (i ? 1 : -1));
     card.rotation.y = i ? 0.02 : -0.015;
     card.castShadow = true;
     g.add(card);
   }
-  void M;
   g.userData.top = top;
   return g;
 }

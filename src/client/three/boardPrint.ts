@@ -1,10 +1,14 @@
-// The printed board: one canvas texture, redrawn when the language changes.
+// The printed board, redrawn when the language changes. Text needs density only in the ring of
+// fields, so the print is two textures: a ring atlas (the four sides, each with one corner, as
+// rows of one canvas, drawn at full density) and the centre (city map and logo, drawn coarser).
+// Everything is drawn in "board pixels" (board corner at 0,0; k pixels per world unit) and
+// placed by a canvas transform, so the same drawing code fills any region at any density.
 import { getBoard } from '../../engine/boards';
 import { fieldName, TEXTS } from '../../engine/texts/index';
 import type { BoardId, FieldDef } from '../../engine/types';
 import type { Lang } from '../core/profile';
 import { t, money } from '../i18n/index';
-import { boardGeo, type FieldGeo } from './layout';
+import { boardGeo, type BoardGeo, type FieldGeo } from './layout';
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 const INK = '#2d2419';
@@ -360,11 +364,11 @@ const ICONS: Record<string, Icon> = {
   },
 };
 
-function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k: number, l: Lang, board: ReturnType<typeof getBoard>, jackpot: boolean): void {
+function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k: number, half: number, l: Lang, board: ReturnType<typeof getBoard>, jackpot: boolean): void {
   const w = g.w * k;
   const d = g.d * k;
   ctx.save();
-  ctx.translate((g.x + boardHalf) * k, (g.z + boardHalf) * k);
+  ctx.translate((g.x + half) * k, (g.z + half) * k);
   ctx.rotate(-(g.corner ? g.rot - Math.PI / 4 : g.rot));
   ctx.fillStyle = PAPER;
   ctx.fillRect(-w / 2, -d / 2, w, d);
@@ -462,22 +466,120 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
   ctx.restore();
 }
 
-let boardHalf = 0;
+const MAP = '#dfe6d2';
 
-/** Draw the whole board top. Deck spots are returned in world units for placing the 3D decks. */
-export function drawBoard(canvas: HTMLCanvasElement, boardId: BoardId, l: Lang, jackpot: boolean): void {
+/** One region of the ring atlas: a world rectangle (one side plus one corner) laid into a row. */
+export interface PrintRegion {
+  /** World corner the row starts at, and the world directions of the row's x and y. */
+  p0: [number, number];
+  u: [number, number];
+  v: [number, number];
+  /** Pixel offset of the row's top edge in the atlas. */
+  rowY: number;
+}
+
+export interface PrintLayout {
+  S: number;
+  C: number;
+  /** Ring pixels per world unit, centre pixels per world unit, gutter in pixels. */
+  k: number;
+  kc: number;
+  gutter: number;
+  ringW: number;
+  ringH: number;
+  centerPx: number;
+  regions: PrintRegion[];
+}
+
+/**
+ * Where everything goes. The ring is a pinwheel of four rectangles (S - C long, C deep), each
+ * rotated into a row; every row has a gutter of real neighbouring print so mipmaps don't bleed.
+ */
+export function printLayout(geo: BoardGeo, ringPx: number, centerPx: number, maxTex: number): PrintLayout {
+  const { S, C } = geo;
+  const h = S / 2;
+  const gutter = 16;
+  const len = S - C;
+  // never wider than the GPU allows
+  const k = Math.min(ringPx, (maxTex - gutter * 2) / len, (maxTex / 4 - gutter * 2) / C);
+  const rowH = Math.ceil(C * k) + gutter * 2;
+  const kc = Math.min(centerPx, maxTex / (S - 2 * C));
+  const defs: [[number, number], [number, number]][] = [
+    [[-h + C, h - C], [1, 0]], // bottom row + bottom-right corner
+    [[-h + C, -h + C], [0, 1]], // left side + bottom-left corner
+    [[h - C, -h + C], [-1, 0]], // top + top-left corner
+    [[h - C, h - C], [0, -1]], // right side + top-right corner
+  ];
+  const regions = defs.map(([p0, u], i) => ({ p0, u, v: [-u[1], u[0]] as [number, number], rowY: i * rowH }));
+  return { S, C, k, kc, gutter, ringW: Math.ceil(len * k) + gutter * 2, ringH: rowH * 4, centerPx: Math.round((S - 2 * C) * kc), regions };
+}
+
+/** Texture coordinate (flipY) of a world point inside a region of the ring atlas. */
+export function ringUV(L: PrintLayout, r: PrintRegion, x: number, z: number): [number, number] {
+  const dx = x - r.p0[0];
+  const dz = z - r.p0[1];
+  const cx = (r.u[0] * dx + r.u[1] * dz) * L.k + L.gutter;
+  const cy = (r.v[0] * dx + r.v[1] * dz) * L.k + L.gutter + r.rowY;
+  return [cx / L.ringW, 1 - cy / L.ringH];
+}
+
+/** World rectangle of a region (x0, z0, x1, z1). */
+export function regionRect(L: PrintLayout, r: PrintRegion): [number, number, number, number] {
+  const a = r.p0;
+  const len = L.S - L.C;
+  const b = [a[0] + r.u[0] * len + r.v[0] * L.C, a[1] + r.u[1] * len + r.v[1] * L.C];
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+}
+
+/** The four sides with their fields, into the ring atlas. */
+export function drawRing(canvas: HTMLCanvasElement, L: PrintLayout, boardId: BoardId, l: Lang, jackpot: boolean): void {
   const board = getBoard(boardId);
   const geo = boardGeo(board.size);
-  const px = canvas.width;
-  const k = px / geo.S;
-  boardHalf = geo.S / 2;
+  const { k, S } = L;
+  const h = S / 2;
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // center: a light city map
-  ctx.fillStyle = '#dfe6d2';
-  ctx.fillRect(0, 0, px, px);
-  const inner = geo.C * k;
+  ctx.fillStyle = LINE;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const rowH = L.ringH / 4;
+  for (const r of L.regions) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, r.rowY, L.ringW, rowH);
+    ctx.clip();
+    // board pixels -> atlas: subtract the region origin, turn into the row, add the gutter
+    const ox = (r.p0[0] + h) * k;
+    const oz = (r.p0[1] + h) * k;
+    const [ux, uz] = r.u;
+    const [vx, vz] = r.v;
+    ctx.setTransform(ux, vx, uz, vz, -(ux * ox + uz * oz) + L.gutter, -(vx * ox + vz * oz) + L.gutter + r.rowY);
+    ctx.fillStyle = MAP;
+    ctx.fillRect(0, 0, S * k, S * k);
+    const [x0, z0, x1, z1] = regionRect(L, r);
+    const m = L.gutter / k + 1.2;
+    for (const def of board.fields) {
+      const f = geo.fields[def.index];
+      if (f.x < x0 - m || f.x > x1 + m || f.z < z0 - m || f.z > z1 + m) continue;
+      drawField(ctx, def, f, k, h, l, board, jackpot);
+    }
+    ctx.strokeStyle = LINE;
+    ctx.lineWidth = k * 0.03;
+    ctx.strokeRect(k * 0.015, k * 0.015, S * k - k * 0.03, S * k - k * 0.03);
+    ctx.restore();
+  }
+}
+
+/** The middle of the board: city map, logo banner and the places for the two decks. */
+export function drawCenter(canvas: HTMLCanvasElement, L: PrintLayout, l: Lang): void {
+  const k = L.kc;
+  const px = L.S * k;
+  const inner = L.C * k;
   const innerW = px - inner * 2;
+  const half = L.S / 2;
+  const ctx = canvas.getContext('2d')!;
+  ctx.setTransform(1, 0, 0, 1, -inner, -inner);
+  ctx.fillStyle = MAP;
+  ctx.fillRect(0, 0, px, px);
   ctx.save();
   ctx.beginPath();
   ctx.rect(inner, inner, innerW, innerW);
@@ -497,8 +599,8 @@ export function drawBoard(canvas: HTMLCanvasElement, boardId: BoardId, l: Lang, 
   ctx.strokeStyle = '#a9cbe0';
   ctx.lineWidth = k * 0.45;
   ctx.beginPath();
-  ctx.moveTo(inner - 10, px * 0.72);
-  ctx.bezierCurveTo(px * 0.35, px * 0.58, px * 0.55, px * 0.9, px - inner + 10, px * 0.66);
+  ctx.moveTo(inner - k, px * 0.72);
+  ctx.bezierCurveTo(px * 0.35, px * 0.58, px * 0.55, px * 0.9, px - inner + k, px * 0.66);
   ctx.stroke();
   // parks
   ctx.fillStyle = '#bcd7a8';
@@ -543,9 +645,9 @@ export function drawBoard(canvas: HTMLCanvasElement, boardId: BoardId, l: Lang, 
   ctx.fillText(t('boardSub', undefined, l), 0, bh / 2 + k * 0.22);
   ctx.restore();
   // deck spots
-  for (const spot of deckSpots(geo.S, geo.C)) {
+  for (const spot of deckSpots(L.S, L.C)) {
     ctx.save();
-    ctx.translate((spot.x + boardHalf) * k, (spot.z + boardHalf) * k);
+    ctx.translate((spot.x + half) * k, (spot.z + half) * k);
     ctx.rotate(-spot.rot);
     const w = spot.w * k * 1.12;
     const h = spot.h * k * 1.12;
@@ -561,11 +663,6 @@ export function drawBoard(canvas: HTMLCanvasElement, boardId: BoardId, l: Lang, 
     ctx.fillText(TEXTS[l].decks[spot.deck].toUpperCase(), 0, h / 2 + k * 0.16);
     ctx.restore();
   }
-  for (const def of board.fields) drawField(ctx, def, geo.fields[def.index], k, l, board, jackpot);
-  // outer border
-  ctx.strokeStyle = LINE;
-  ctx.lineWidth = k * 0.03;
-  ctx.strokeRect(1, 1, px - 2, px - 2);
 }
 
 export interface DeckSpot {

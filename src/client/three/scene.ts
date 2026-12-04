@@ -9,29 +9,29 @@ import { PLAYER_COLORS } from '../core/colors';
 import type { Lang } from '../core/profile';
 import { t } from '../i18n/index';
 import { CameraRig } from './cameraRig';
-import { deckSpots, drawBoard, FONT, type DeckSpot } from './boardPrint';
+import { deckSpots, drawCenter, drawRing, FONT, printLayout, ringUV, type DeckSpot, type PrintLayout } from './boardPrint';
+import { GameNight, MIN_PITCH } from './gameNight';
 import { boardGeo, fieldAt, fieldPoint, travelYaw, type BoardGeo } from './layout';
-import { allTextures, canvasTexture, materials } from './materials';
+import { canvasTexture, materials, PaintedTexture, releaseTexture, restoreTextures } from './materials';
 import { DIE_SIZE, deckFaceTexture, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, makePiece, makeShop, makeTower } from './models';
+import { detectGfx, lowMemory, type Gfx, type Tier } from './quality';
 import { ease, Tweens } from './tween';
 
 const BOARD_H = 0.08;
 
-export type Tier = 'high' | 'medium' | 'low';
+export type { Tier };
 
-function detectTier(): Tier {
-  try {
-    const nav = navigator as Navigator & { deviceMemory?: number };
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    const cores = nav.hardwareConcurrency ?? 4;
-    const mem = nav.deviceMemory ?? 4;
-    if (mem <= 2 || (coarse && cores <= 4)) return 'low';
-    if (coarse || cores <= 4) return 'medium';
-    return 'high';
-  } catch {
-    return 'medium';
-  }
+/** The printed top of the board: the ring of fields (dense) and the centre (coarse). */
+interface Print {
+  layout: PrintLayout;
+  ring: PaintedTexture;
+  center: PaintedTexture;
+  ringMat: THREE.MeshStandardMaterial;
+  centerMat: THREE.MeshStandardMaterial;
 }
+
+/** What to give up, in this order, when frames stay slow: shadow detail and extras first. */
+const STEPS = ['shadowRes', 'propShadows', 'shadows', 'resolution'] as const;
 
 interface PieceObj {
   id: string;
@@ -53,11 +53,15 @@ export class BoardScene {
   private lost = false;
   private disposed = false;
   private tier: Tier;
-  private sun!: THREE.DirectionalLight;
+  private gfx: Gfx;
+  private sun!: THREE.SpotLight;
   private boardGroup = new THREE.Group();
-  private boardMat: THREE.MeshStandardMaterial | null = null;
-  private boardCanvas: HTMLCanvasElement | null = null;
-  private boardTex: THREE.CanvasTexture | null = null;
+  private print: Print | null = null;
+  private night!: GameNight;
+  private stepIndex = 0;
+  /** No judging of frame times before this (shader compiles, texture uploads). */
+  private settleUntil = 0;
+  private busyFrames = 0;
   geo: BoardGeo = boardGeo(40);
   boardId: BoardId = 'big';
   private lang: Lang = 'en';
@@ -67,6 +71,8 @@ export class BoardScene {
   private buildings = new Map<number, { n: number; group: THREE.Group }>();
   private stamps = new Map<number, THREE.Mesh>();
   private stampTex: THREE.Texture | null = null;
+  private stampMat: THREE.MeshBasicMaterial | null = null;
+  private stampGeo = new THREE.PlaneGeometry(0.8, 0.3);
   private highlight: THREE.Mesh;
   private dice: THREE.Mesh[] = [];
   private decks = new Map<DeckId, { group: THREE.Group; spot: DeckSpot }>();
@@ -78,9 +84,11 @@ export class BoardScene {
   reducedMotion = false;
 
   constructor(private host: HTMLElement) {
-    this.tier = detectTier();
-    this.renderer = new THREE.WebGLRenderer({ antialias: this.tier !== 'low', powerPreference: 'high-performance', alpha: false });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.tier === 'high' ? 2 : this.tier === 'medium' ? 1.75 : 1.25));
+    this.renderer = new THREE.WebGLRenderer({ antialias: !lowMemory(), powerPreference: 'high-performance', alpha: false });
+    this.gfx = detectGfx(this.renderer);
+    this.tier = this.gfx.tier;
+    this.renderer.setPixelRatio(this.gfx.prStart);
+    this.settleUntil = performance.now() + 4000;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
@@ -92,6 +100,7 @@ export class BoardScene {
     this.setupWorld();
     this.highlight = this.makeHighlight();
     this.scene.add(this.boardGroup);
+    this.rig.minPitch = MIN_PITCH;
     this.rig.onModeChange = () => this.invalidate();
     this.rig.attach(canvas, (x, y) => this.tap(x, y), () => this.invalidate());
     canvas.addEventListener('webglcontextlost', (e) => {
@@ -101,8 +110,11 @@ export class BoardScene {
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.lost = false;
-      for (const tex of allTextures()) tex.needsUpdate = true;
+      // the big prints gave their pixels back after upload: draw them again
+      restoreTextures();
+      this.redrawPrint();
       this.renderer.shadowMap.needsUpdate = true;
+      this.settleUntil = performance.now() + 4000;
       this.invalidate();
     });
     document.addEventListener('visibilitychange', () => {
@@ -119,41 +131,90 @@ export class BoardScene {
     return this.tier;
   }
 
+  /** Sizes and GPU memory of the board print and the props' textures (for checks). */
+  printInfo(): Record<string, unknown> {
+    const p = this.print;
+    const mb = (b: number) => Math.round((b / 1048576) * 10) / 10;
+    return {
+      tier: this.tier,
+      gpu: this.gfx.gpu,
+      pixelRatio: this.renderer.getPixelRatio(),
+      prFloor: this.gfx.prFloor,
+      ring: p ? [p.ring.w, p.ring.h] : null,
+      center: p ? [p.center.w, p.center.h] : null,
+      ringPxPerUnit: p ? Math.round(p.layout.k) : null,
+      centerPxPerUnit: p ? Math.round(p.layout.kc) : null,
+      printMB: p ? mb(p.ring.bytes + p.center.bytes) : 0,
+      propsMB: mb(this.night.textureBytes),
+      shadowMap: this.sun.shadow.mapSize.x,
+      steps: STEPS.slice(0, this.stepIndex),
+    };
+  }
+
   private setupWorld(): void {
-    const M = materials();
     const s = this.scene;
-    s.background = new THREE.Color(0x24170f);
-    s.fog = new THREE.Fog(0x24170f, 20, 60);
+    // a dim room: the lamp over the table is the only real light
+    s.background = new THREE.Color(0x0c0806);
+    s.fog = new THREE.Fog(0x0c0806, 30, 80);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    s.environmentIntensity = 0.32;
+    s.environmentIntensity = 0.22;
     pmrem.dispose();
-    s.add(new THREE.HemisphereLight(0xfff2dd, 0x4a3020, 0.9));
-    const sun = new THREE.DirectionalLight(0xfff0d8, 2.3);
-    sun.position.set(-6, 14, 8);
+    s.add(new THREE.HemisphereLight(0xffe3c4, 0x2a1a10, 0.42));
+    // the lamp: a warm pool over the board that falls off towards the table's edge
+    const sun = new THREE.SpotLight(0xffe7c4, 3.3, 0, 0.8, 0.4, 0);
+    sun.position.set(-3, 17, 3.5);
     sun.castShadow = true;
-    const sm = this.tier === 'high' ? 2048 : this.tier === 'medium' ? 2048 : 1024;
-    sun.shadow.mapSize.set(sm, sm);
-    sun.shadow.bias = -0.0004;
+    sun.shadow.mapSize.set(this.gfx.shadow, this.gfx.shadow);
+    sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.02;
     sun.shadow.radius = 3;
-    const sc = sun.shadow.camera;
-    sc.left = -9;
-    sc.right = 9;
-    sc.top = 9;
-    sc.bottom = -9;
-    sc.near = 1;
-    sc.far = 40;
+    sun.shadow.camera.near = 6;
+    sun.shadow.camera.far = 40;
     s.add(sun);
     s.add(sun.target);
     this.sun = sun;
-    const fill = new THREE.DirectionalLight(0xc9dcff, 0.35);
-    fill.position.set(8, 6, -6);
+    // a little cool light from the window side
+    const fill = new THREE.DirectionalLight(0xb9ccff, 0.16);
+    fill.position.set(8, 6, -12);
     s.add(fill);
-    const table = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), M.table);
-    table.rotation.x = -Math.PI / 2;
-    table.receiveShadow = true;
-    s.add(table);
+    this.night = new GameNight(this.gfx.propTex, this.renderer.capabilities.getMaxAnisotropy(), this.lang);
+    s.add(this.night.group);
+    s.add(this.rig.camera);
+    this.rig.camera.add(this.makeVignette());
+  }
+
+  /** Darkens the corners of the picture a little (a quad drawn last, in screen space). */
+  private makeVignette(): THREE.Mesh {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        uniforms: {},
+        vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader:
+          'varying vec2 vUv; void main() { vec2 d = (vUv - 0.5) * vec2(1.15, 1.0); float a = smoothstep(0.42, 0.78, length(d)) * 0.42; gl_FragColor = vec4(0.03, 0.015, 0.0, a); }',
+      }),
+    );
+    m.frustumCulled = false;
+    m.renderOrder = 1000;
+    return m;
+  }
+
+  /** Aim the lamp so the whole board lies in its full light and the props in its falloff. */
+  private aimLamp(): void {
+    const h = this.geo.S / 2;
+    const L = this.sun;
+    const height = L.position.y;
+    const off = Math.hypot(L.position.x, L.position.z);
+    const inner = (h + off / Math.SQRT2) * Math.SQRT2 + 0.6;
+    const outer = inner + 4.5;
+    L.angle = Math.atan(outer / height);
+    L.penumbra = 1 - Math.atan(inner / height) / L.angle;
+    // shadows where they matter: the board and the props next to it
+    L.shadow.focus = Math.min(1, Math.atan((inner + 6) / height) / L.angle);
   }
 
   private makeHighlight(): THREE.Mesh {
@@ -178,19 +239,15 @@ export class BoardScene {
   // ---------- board ----------
 
   setBoard(id: BoardId, lang: Lang, jackpot: boolean): void {
-    const changed = id !== this.boardId || !this.boardMat;
+    const changed = id !== this.boardId || !this.print;
     this.boardId = id;
     this.lang = lang;
     this.jackpot = jackpot;
+    const sizeChanged = !this.print || this.geo.size !== getBoard(id).size;
     this.geo = boardGeo(getBoard(id).size);
     this.rig.boardSize = this.geo.S;
-    const sun = this.sun.shadow.camera;
-    const half = this.geo.S / 2 + 1.5;
-    sun.left = -half;
-    sun.right = half;
-    sun.top = half;
-    sun.bottom = -half;
-    sun.updateProjectionMatrix();
+    this.aimLamp();
+    if (sizeChanged) this.night.build(this.geo.S);
     if (changed) this.buildBoardMesh();
     this.redrawPrint();
     this.invalidate();
@@ -200,7 +257,11 @@ export class BoardScene {
     if (lang === this.lang) return;
     this.lang = lang;
     this.redrawPrint();
+    this.night.setLang(lang);
+    releaseTexture(this.stampTex);
     this.stampTex = null;
+    this.stampMat?.dispose();
+    this.stampMat = null;
     for (const [f, m] of this.stamps) {
       this.boardGroup.remove(m);
       this.stamps.delete(f);
@@ -208,10 +269,81 @@ export class BoardScene {
     this.invalidate();
   }
 
-  private printSize(): number {
-    const max = this.renderer.capabilities.maxTextureSize;
-    const want = this.tier === 'high' ? 4096 : this.tier === 'medium' ? 3072 : 2048;
-    return Math.min(want, max);
+  /** The board's printed top: ring atlas + centre, sized for this device. */
+  private makePrint(): Print {
+    const old = this.print;
+    if (old) {
+      old.ring.dispose();
+      old.center.dispose();
+      old.ringMat.dispose();
+      old.centerMat.dispose();
+    }
+    const layout = printLayout(this.geo, this.gfx.ringPx, this.gfx.centerPx, Math.min(this.gfx.maxTex, 8192));
+    const aniso = this.renderer.capabilities.getMaxAnisotropy();
+    const ring = new PaintedTexture(layout.ringW, layout.ringH, (c) => drawRing(c, layout, this.boardId, this.lang, this.jackpot), { anisotropy: aniso });
+    const center = new PaintedTexture(layout.centerPx, layout.centerPx, (c) => drawCenter(c, layout, this.lang), { anisotropy: aniso });
+    return {
+      layout,
+      ring,
+      center,
+      ringMat: new THREE.MeshStandardMaterial({ map: ring.tex, roughness: 0.78 }),
+      centerMat: new THREE.MeshStandardMaterial({ map: center.tex, roughness: 0.78 }),
+    };
+  }
+
+  /** Top surface of the board: four ring quads (one per atlas row) and the centre quad. */
+  private topGeometry(L: PrintLayout): THREE.BufferGeometry {
+    const h = L.S / 2;
+    const y = BOARD_H;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    const quad = (pts: [number, number][], uvs: [number, number][]) => {
+      const b = pos.length / 3;
+      pts.forEach(([x, z], i) => {
+        pos.push(x, y, z);
+        uv.push(...uvs[i]);
+      });
+      // counter-clockwise seen from above (+y)
+      const a = pts[0];
+      const c = pts[1];
+      const d = pts[3];
+      const cross = (c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]);
+      if (cross < 0) idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      else idx.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    const len = L.S - L.C;
+    for (const r of L.regions) {
+      const p = (a: number, b: number): [number, number] => [r.p0[0] + r.u[0] * a + r.v[0] * b, r.p0[1] + r.u[1] * a + r.v[1] * b];
+      const pts = [p(0, 0), p(len, 0), p(len, L.C), p(0, L.C)];
+      quad(
+        pts,
+        pts.map(([x, z]) => ringUV(L, r, x, z)),
+      );
+    }
+    const i = h - L.C;
+    quad(
+      [
+        [-i, -i],
+        [i, -i],
+        [i, i],
+        [-i, i],
+      ],
+      [
+        [0, 1],
+        [1, 1],
+        [1, 0],
+        [0, 0],
+      ],
+    );
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill([0, 1, 0]).flat(), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.addGroup(0, 24, 0);
+    g.addGroup(24, 6, 1);
+    return g;
   }
 
   private buildBoardMesh(): void {
@@ -222,21 +354,20 @@ export class BoardScene {
     for (const p of this.pieces.values()) this.scene.remove(p.group);
     this.pieces.clear();
     const S = this.geo.S;
-    if (!this.boardCanvas) {
-      this.boardCanvas = document.createElement('canvas');
-      this.boardCanvas.width = this.boardCanvas.height = this.printSize();
-      this.boardTex = canvasTexture(this.boardCanvas, 1);
-      this.boardTex.wrapS = this.boardTex.wrapT = THREE.ClampToEdgeWrapping;
-      this.boardTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
-      this.boardMat = new THREE.MeshStandardMaterial({ map: this.boardTex, roughness: 0.78 });
-    }
+    if (!this.print || this.print.layout.S !== S) this.print = this.makePrint();
+    const P = this.print;
     const edge = materials().boardEdge;
     const bottom = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.9 });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(S, BOARD_H, S), [edge, edge, this.boardMat!, bottom, edge, edge]);
+    // the box's own top is not drawn: the printed top lies exactly there
+    const hidden = new THREE.MeshBasicMaterial({ visible: false });
+    const box = new THREE.Mesh(new THREE.BoxGeometry(S, BOARD_H, S), [edge, edge, hidden, bottom, edge, edge]);
     box.position.y = BOARD_H / 2;
     box.receiveShadow = true;
     box.castShadow = true;
     this.boardGroup.add(box);
+    const top = new THREE.Mesh(this.topGeometry(P.layout), [P.ringMat, P.centerMat]);
+    top.receiveShadow = true;
+    this.boardGroup.add(top);
     // decks
     this.decks.clear();
     for (const spot of deckSpots(S, this.geo.C)) {
@@ -253,16 +384,20 @@ export class BoardScene {
       d.quaternion.copy(dieQuaternion(i ? 3 : 5, 0.3 - i * 0.5));
       this.boardGroup.add(d);
     });
+    this.settleUntil = performance.now() + 3000;
   }
 
   private redrawPrint(): void {
-    if (!this.boardCanvas || !this.boardTex) return;
-    drawBoard(this.boardCanvas, this.boardId, this.lang, this.jackpot);
-    this.boardTex.needsUpdate = true;
+    const P = this.print;
+    if (!P) return;
+    P.ring.redraw((c) => drawRing(c, P.layout, this.boardId, this.lang, this.jackpot));
+    P.center.redraw((c) => drawCenter(c, P.layout, this.lang));
     for (const [deck, d] of this.decks) {
       const top = d.group.userData.top as THREE.MeshStandardMaterial;
+      const old = top.map;
       top.map = deckFaceTexture(TEXTS[this.lang].decks[deck], deck);
       top.needsUpdate = true;
+      releaseTexture(old);
     }
   }
 
@@ -302,7 +437,7 @@ export class BoardScene {
 
   /** Show exactly this state (no animation). */
   sync(view: GameView): void {
-    if (view.config.board !== this.boardId || !this.boardMat) this.setBoard(view.config.board, this.lang, view.config.jackpot);
+    if (view.config.board !== this.boardId || !this.print) this.setBoard(view.config.board, this.lang, view.config.jackpot);
     else if (view.config.jackpot !== this.jackpot) {
       this.jackpot = view.config.jackpot;
       this.redrawPrint();
@@ -416,11 +551,13 @@ export class BoardScene {
       return;
     }
     if (cur) return;
-    if (!this.stampTex) {
+    if (!this.stampTex || !this.stampMat) {
+      // 640 px across 0.8 units: as dense as the print around it
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 96;
+      c.width = 512;
+      c.height = 192;
       const ctx = c.getContext('2d')!;
+      ctx.scale(2, 2);
       ctx.strokeStyle = 'rgba(190,40,34,0.88)';
       ctx.lineWidth = 7;
       ctx.strokeRect(6, 6, 244, 84);
@@ -434,9 +571,11 @@ export class BoardScene {
       ctx.fillText(text, 128, 50);
       this.stampTex = canvasTexture(c, 1);
       this.stampTex.wrapS = this.stampTex.wrapT = THREE.ClampToEdgeWrapping;
+      this.stampTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+      this.stampMat = new THREE.MeshBasicMaterial({ map: this.stampTex, transparent: true, opacity: 0.85, depthWrite: false });
     }
     const f = this.geo.fields[field];
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.3), new THREE.MeshBasicMaterial({ map: this.stampTex, transparent: true, opacity: 0.85, depthWrite: false }));
+    const m = new THREE.Mesh(this.stampGeo, this.stampMat);
     m.rotation.set(-Math.PI / 2, f.rot + 0.2, 0, 'YXZ');
     // between the name and the price, so the name stays readable
     const p = fieldPoint(f, 0, f.corner ? 0 : 0.3);
@@ -712,34 +851,68 @@ export class BoardScene {
         }
       }
     }
-    const fogBase = this.rig.distance;
-    (this.scene.fog as THREE.Fog).near = fogBase * 1.6;
-    (this.scene.fog as THREE.Fog).far = fogBase * 4.2;
+    // the board never fogs; the table's far edge a little, the room fades to black
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = this.rig.distance + this.geo.S * 0.8;
+    fog.far = fog.near + 34 + this.geo.S;
     this.renderer.render(this.scene, this.rig.camera);
     const busy = this.tweens.active || moving || now < this.spinUntil;
-    if (busy && prev && now - prev < 200) this.watchFrame(now - prev);
+    if (busy && prev && now - prev < 200) this.watchFrame(now - prev, now);
     if (busy) this.raf = requestAnimationFrame(this.loop);
-    else this.last = 0;
+    else {
+      this.last = 0;
+      this.busyFrames = 0;
+    }
   };
 
-  /** Step quality down if frames are slow. */
-  private watchFrame(ms: number): void {
+  /**
+   * Step quality down if frames stay slow while something moves. Never during the first seconds
+   * (shaders compile, textures upload), never on the first frames of a movement, and never below
+   * a pixel ratio that still looks sharp: shadow detail and extras go first.
+   */
+  private watchFrame(ms: number, now: number): void {
+    if (now < this.settleUntil || ++this.busyFrames < 10) return;
     this.frameTimes.push(ms);
-    if (this.frameTimes.length < 45) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
+    if (this.frameTimes.length < 60) return;
+    const sorted = [...this.frameTimes].sort((a, b) => a - b);
     this.frameTimes = [];
-    if (avg < 34) return;
-    if (this.renderer.getPixelRatio() > 1) {
-      this.renderer.setPixelRatio(1);
-      this.resize();
-    } else if (this.sun.shadow.mapSize.x > 1024) {
-      this.sun.shadow.mapSize.set(1024, 1024);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-      this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    } else {
-      this.tier = 'low';
+    // the median: one hitch (a garbage collection, a texture upload) is not a slow device
+    if (sorted[sorted.length >> 1] < 34) return;
+    while (this.stepIndex < STEPS.length) {
+      const step = STEPS[this.stepIndex++];
+      if (this.applyStep(step)) break;
     }
+    this.settleUntil = now + 1500;
+  }
+
+  /** Apply one step down; false if it changes nothing on this device. */
+  private applyStep(step: (typeof STEPS)[number]): boolean {
+    const sh = this.sun.shadow;
+    if (step === 'shadowRes') {
+      if (sh.mapSize.x <= 1024) return false;
+      sh.mapSize.set(1024, 1024);
+      sh.map?.dispose();
+      sh.map = null;
+      return true;
+    }
+    if (step === 'propShadows') {
+      this.night.setShadows(false);
+      return true;
+    }
+    if (step === 'shadows') {
+      this.renderer.shadowMap.enabled = false;
+      this.scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material;
+        for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true;
+      });
+      this.tier = 'low';
+      return true;
+    }
+    const pr = this.renderer.getPixelRatio();
+    if (pr <= this.gfx.prFloor) return false;
+    this.renderer.setPixelRatio(this.gfx.prFloor);
+    this.resize();
+    return true;
   }
 
   dispose(): void {
