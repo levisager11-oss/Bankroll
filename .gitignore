@@ -4,3 +4,5 @@ dist/
 .DS_Store
 e2e-shots/
 .wrangler/
+dist-*/
+e2e-shots-*/

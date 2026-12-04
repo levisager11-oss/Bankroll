@@ -17,19 +17,22 @@ const { chromium } = require('playwright');
 const args = process.argv.slice(2);
 const only = args.find((a) => a.startsWith('--only='))?.slice(7);
 const root = new URL('../../', import.meta.url).pathname;
-const OUT = `${root}e2e-shots`;
+// Two checks can run side by side when each gets its own folders and port:
+//   E2E_DIST=dist-a E2E_SHOTS=e2e-shots-a E2E_ROOMS_PORT=8792 node scripts/e2e/run.mjs …
+const DIST = process.env.E2E_DIST || 'dist';
+const OUT = `${root}${process.env.E2E_SHOTS || 'e2e-shots'}`;
 mkdirSync(OUT, { recursive: true });
 // Online play goes through a local copy of the rooms server (wrangler dev), never the live one.
-const ROOMS_PORT = 8791;
+const ROOMS_PORT = Number(process.env.E2E_ROOMS_PORT || 8791);
 const ROOMS_URL = `http://127.0.0.1:${ROOMS_PORT}`;
 // E2E_URL=https://bankroll.playtoki.app checks the live game (and its live rooms server) instead:
 // use it with --only=online.
 const LIVE = process.env.E2E_URL?.replace(/\/$/, '') || null;
-if (!LIVE && !args.includes('--no-build')) execSync('npx vite build', { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_ROOMS_URL: ROOMS_URL } });
+if (!LIVE && !args.includes('--no-build')) execSync(`npx vite build --outDir ${DIST}`, { cwd: root, stdio: 'inherit', env: { ...process.env, VITE_ROOMS_URL: ROOMS_URL } });
 let rooms = null;
 async function startRooms() {
   if (rooms || LIVE) return;
-  rooms = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(ROOMS_PORT), '--ip', '127.0.0.1', '--persist-to', `${root}node_modules/.cache/e2e-rooms`], { cwd: `${root}worker`, stdio: 'ignore', detached: true });
+  rooms = spawn('npx', ['wrangler', 'dev', '--local', '--port', String(ROOMS_PORT), '--ip', '127.0.0.1', '--persist-to', `${root}node_modules/.cache/e2e-rooms-${ROOMS_PORT}`], { cwd: `${root}worker`, stdio: 'ignore', detached: true });
   for (let i = 0; i < 120; i++) {
     try {
       if ((await fetch(`${ROOMS_URL}/new`, { headers: { origin: 'http://127.0.0.1:1' } })).ok) return;
@@ -49,7 +52,7 @@ const SIZES = [
   { name: '780x390', w: 780, h: 390 },
   { name: '1280x800', w: 1280, h: 800 },
 ];
-const { server, url } = LIVE ? { server: { close() {} }, url: LIVE } : await serve(`${root}dist`);
+const { server, url } = LIVE ? { server: { close() {} }, url: LIVE } : await serve(`${root}${DIST}`);
 const via = LIVE && (process.env.HTTPS_PROXY || process.env.https_proxy);
 const proxy = via ? ((u) => ({ server: `${u.protocol}//${u.host}`, username: decodeURIComponent(u.username) || undefined, password: decodeURIComponent(u.password) || undefined }))(new URL(via)) : undefined;
 const browser = await chromium.launch({ proxy, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
