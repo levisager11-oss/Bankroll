@@ -55,6 +55,13 @@ window.addEventListener('keydown', unlock, { capture: true });
 const params = new URLSearchParams(location.search);
 const roomParam = (params.get('room') ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 render(<App initialCode={roomParam || undefined} />, document.getElementById('app')!);
+// Recording mode for promo videos (?record=1, see record.ts): computers play every seat, nothing changes for players.
+if (params.get('record') === '1') {
+  void import('./record').then((m) => {
+    m.seedRandom();
+    m.startRecording();
+  });
+}
 if (roomParam) {
   go('online');
   void joinRoom(roomParam).then((err) => {
