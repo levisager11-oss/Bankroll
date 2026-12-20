@@ -9,7 +9,7 @@ export interface HowtoSection {
 }
 
 const EN: HowtoSection[] = [
-  { icon: '🎯', title: 'The goal', lines: ['Buy streets, collect rent and build. Players who cannot pay go bankrupt.', 'The host picks the ending: the last one standing wins, or the richest after 12, 20 or 30 rounds.'] },
+  { icon: '🎯', title: 'The goal', lines: ['Buy streets, collect rent and build. Players who cannot pay go bankrupt.', 'Quick game: after 12 rounds the richest player wins, and everyone starts with more money. Classic: the last one standing wins, or the richest after 12, 20 or 30 rounds.'] },
   { icon: '🎲', title: 'Your turn', lines: ['Roll two dice and drive that many fields around the board.', 'Doubles: roll again. A third double in one turn sends you to the Impound Lot.'] },
   { icon: '🏛️', kind: 'corner', title: 'City Hall', lines: ['Every time you pass or land here you collect your salary ($200 on the big board, $150 on the small one).'] },
   { icon: '🚧', kind: 'corner', title: 'Impound Lot', lines: ['Just visiting costs nothing.', 'Towed here? Roll doubles to leave, pay the $50 fine, or use a release pass. After 3 failed tries you pay and drive on.'] },
@@ -24,10 +24,13 @@ const EN: HowtoSection[] = [
   { icon: '🏦', kind: 'money', title: 'Mortgages', lines: ['Short on cash? Mortgage a field for half its price. It earns no rent while mortgaged.', 'Lift the mortgage later for that amount + 10 %.'] },
   { icon: '📉', kind: 'money', title: 'Debts and bankruptcy', lines: ['If you cannot pay, sell buildings and mortgage fields until you can.', 'If even that is not enough you go bankrupt: everything goes to the player you owe, or back to the bank and up for auction.'] },
   { icon: '🏆', title: 'Winning', lines: ['Fortune = cash + field prices (half if mortgaged) + buildings at cost.', 'Later seats start with a little more money to make up for moving later.'] },
+  { icon: '☀️', kind: 'field', title: 'Sunny Bay', lines: ['Seasons change every 3 rounds, starting with summer. Summer streets (sun) earn 1.5× rent in summer and half in winter; winter streets (snowflake) the other way round.', 'The Lucky Wheel on the pier pays up to $150 or costs up to $100.'] },
+  { icon: '❄️', kind: 'field', title: 'Snowpeak', lines: ['The Weather Station and the Snowstorm card snow in a district until the end of the next round: no rent and no building there.', 'The Snow plow card clears every street. Three lifts run up the mountain.'] },
+  { icon: '📈', kind: 'field', title: 'Byte City', lines: ['The Stock Exchange and some cards move the market until the end of the next round: in a boom start-up rents (rocket) double, in a bust they are halved.'] },
 ];
 
 const DE: HowtoSection[] = [
-  { icon: '🎯', title: 'Das Ziel', lines: ['Kaufe Strassen, kassiere Miete und baue. Wer nicht zahlen kann, geht bankrott.', 'Der Gastgeber wählt das Ende: Wer übrig bleibt, gewinnt – oder wer nach 12, 20 oder 30 Runden am reichsten ist.'] },
+  { icon: '🎯', title: 'Das Ziel', lines: ['Kaufe Strassen, kassiere Miete und baue. Wer nicht zahlen kann, geht bankrott.', 'Schnelles Spiel: Nach 12 Runden gewinnt, wer am reichsten ist, und alle starten mit mehr Geld. Klassisch: Wer übrig bleibt, gewinnt – oder wer nach 12, 20 oder 30 Runden am reichsten ist.'] },
   { icon: '🎲', title: 'Dein Zug', lines: ['Würfle mit zwei Würfeln und fahre so viele Felder weiter.', 'Pasch: nochmals würfeln. Der dritte Pasch in einem Zug bringt dich auf den Abschlepphof.'] },
   { icon: '🏛️', kind: 'corner', title: 'Rathaus', lines: ['Jedes Mal, wenn du vorbeifährst oder hier landest, bekommst du deinen Lohn (200 $ auf dem grossen Brett, 150 $ auf dem kleinen).'] },
   { icon: '🚧', kind: 'corner', title: 'Abschlepphof', lines: ['Nur zu Besuch kostet nichts.', 'Abgeschleppt? Würfle einen Pasch, zahle 50 $ Busse oder nutze eine Freikarte. Nach 3 Fehlversuchen zahlst du und fährst weiter.'] },
@@ -42,6 +45,9 @@ const DE: HowtoSection[] = [
   { icon: '🏦', kind: 'money', title: 'Belehnen', lines: ['Knapp bei Kasse? Belehne ein Feld für den halben Preis. Belehnt bringt es keine Miete.', 'Lösen kostet später diesen Betrag + 10 %.'] },
   { icon: '📉', kind: 'money', title: 'Schulden und Bankrott', lines: ['Kannst du nicht zahlen, verkaufe Gebäude und belehne Felder, bis es reicht.', 'Reicht auch das nicht, bist du bankrott: Alles geht an den, dem du schuldest – oder zurück an die Bank und wird versteigert.'] },
   { icon: '🏆', title: 'Gewinnen', lines: ['Vermögen = Geld + Feldpreise (belehnt die Hälfte) + Gebäude zum Baupreis.', 'Spätere Plätze starten mit etwas mehr Geld, weil sie später fahren.'] },
+  { icon: '☀️', kind: 'field', title: 'Sunny Bay', lines: ['Die Jahreszeiten wechseln alle 3 Runden, zuerst kommt der Sommer. Sommerstrassen (Sonne) bringen im Sommer 1,5-mal so viel Miete und im Winter die Hälfte, Winterstrassen (Schneeflocke) umgekehrt.', 'Das Glücksrad am Pier zahlt bis zu 150 $ oder kostet bis zu 100 $.'] },
+  { icon: '❄️', kind: 'field', title: 'Snowpeak', lines: ['Die Wetterstation und die Karte „Schneesturm“ schneien ein Viertel bis Ende der nächsten Runde ein: keine Miete und kein Bauen dort.', 'Die Karte „Schneepflug“ räumt alle Strassen frei. Drei Bahnen fahren auf den Berg.'] },
+  { icon: '📈', kind: 'field', title: 'Byte City', lines: ['Die Börse und manche Karten bewegen den Markt bis Ende der nächsten Runde: Im Boom verdoppeln sich die Mieten der Start-ups (Rakete), in der Krise halbieren sie sich.'] },
 ];
 
 export function howto(l: Lang): HowtoSection[] {

@@ -3270,3 +3270,70 @@ b {
   background: repeating-linear-gradient(8deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 7px), var(--wood);
   box-shadow: 0 3px 0 var(--ink);
 }
+/* Toki's small box on a phone (about 390x291): a slimmer players column, a wider action card */
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 560px) {
+  .hud-top {
+    width: 142px;
+  }
+  .pchip-name {
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hud-bottom {
+    width: calc(100vw - 148px - var(--sal));
+  }
+  .info-line {
+    top: calc(3px + var(--sat));
+    left: calc(148px + var(--sal));
+    right: calc(4px + var(--sar));
+    flex-wrap: nowrap;
+    overflow: hidden;
+    font-size: 0.74rem;
+  }
+  .hud-bottom {
+    padding-top: calc(26px + var(--sat));
+  }
+  .side-btns {
+    left: calc(150px + var(--sal));
+  }
+  .action .btn-big {
+    font-size: 0.98rem;
+  }
+  .action-secondary > .btn {
+    font-size: 0.86rem;
+    gap: 3px;
+  }
+  .action-secondary .ico {
+    width: 16px;
+    height: 16px;
+  }
+}
+.action-secondary > .btn {
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.menu-row-3 > .btn {
+  white-space: normal;
+  text-align: center;
+}
+@media (max-width: 420px) {
+  .menu-row-3 > .btn {
+    font-size: 0.8rem;
+    gap: 4px;
+  }
+  .menu-row-3 > .btn .ico {
+    flex: none;
+  }
+}
+@media (max-width: 360px) {
+  .menu-row-3 > .btn .ico {
+    display: none;
+  }
+}
+@media (max-height: 300px) {
+  .title-card .tagline {
+    display: none;
+  }
+}

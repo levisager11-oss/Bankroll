@@ -410,5 +410,8 @@ const HOWTO: Record<string, IconName> = {
   '🏦': 'bank',
   '📉': 'chartDown',
   '🏆': 'trophy',
+  '☀️': 'sun',
+  '❄️': 'snow',
+  '📈': 'chartUp',
 };
 export const howtoIcon = (emoji: string): IconName => HOWTO[emoji] ?? HOWTO[emoji.replace('️', '')] ?? 'info';

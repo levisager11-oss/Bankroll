@@ -1,19 +1,22 @@
 {
   "title": "Bankroll",
   "slug": "bankroll",
-  "description": "Buy streets, build shops and towers, and outplay your rivals in a 3D board game on a wooden table. Play against computers or with up to 8 friends online.",
-  "description_de": "Kaufe Strassen, baue Läden und Türme und überliste deine Mitspieler in einem 3D-Brettspiel auf einem Holztisch. Spiele gegen Computer oder online mit bis zu 8 Freunden.",
+  "description": "Buy streets, build shops and towers, and outplay your rivals in a 3D board game on a wooden table. Play a quick 15-minute game or a long one on five boards, against computers or with up to 8 friends online.",
+  "description_de": "Kaufe Strassen, baue Läden und Türme und überliste deine Mitspieler in einem 3D-Brettspiel auf einem Holztisch. Spiele ein schnelles Spiel in 15 Minuten oder ein langes auf fünf Brettern, gegen Computer oder online mit bis zu 8 Freunden.",
   "controls": "Tap or click the buttons at the bottom to roll, buy, bid and trade. Tap a field on the board to see its card. Drag to turn the board, pinch or scroll to zoom.",
   "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
   "category": "strategy",
   "engine": "Three.js",
-  "version": "1.1",
-  "update_title": "A whole new look",
+  "version": "2.0",
+  "update_title": "Quick games and three new boards",
   "notes": [
-    "Menus, buttons and panels now look like parts from the game box: paper money, title deed cards, cardboard tokens and ink stamps.",
-    "The board is much sharper on phones: names and prices are easy to read, also up close.",
-    "The table is set for game night: the game box, the bank with paper money, a score pad, drinks and snacks under a warm lamp.",
-    "When a game ends, the whole board stays in view above the final scores."
+    "New quick game: 12 rounds, more start money, the richest player wins. One tap on the title screen starts one, and it is done in about 15 minutes.",
+    "Three new boards: Sunny Bay, where summer and winter change the rents; Snowpeak, where snowstorms close whole districts; and Byte City, where the market booms and busts.",
+    "Each new board has its own streets, cards and a special field: the Lucky Wheel, the Weather Station and the Stock Exchange.",
+    "Your first games explain the rules when they come up: buying, rent, auctions, building, trading and more.",
+    "Earn four new vehicles, five dice and five table looks by playing. At online tables everyone sees your dice and the host's table.",
+    "14 new achievements and new high-score lists for quick games and each new board.",
+    "The game fits better in the small window on phones."
   ],
   "cover_image": "cover.jpg",
   "screenshots": [
