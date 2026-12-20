@@ -123,3 +123,17 @@ describe('profile', () => {
     expect(parseProfile(JSON.stringify(p)).tokens.ROOM8).toBe('t8');
   });
 });
+
+describe('one-tap quick game computers', () => {
+  it('uses easy computers for a first-time profile and the chosen levels afterwards', async () => {
+    const { quickLevels } = await import('../../src/client/core/profile');
+    const fresh = defaultProfile();
+    expect(quickLevels(fresh)).toEqual(['easy', 'easy', 'easy']);
+    const played = { ...fresh, stats: { ...fresh.stats, games: 1 } };
+    expect(quickLevels(played)).toEqual(['normal', 'normal', 'normal']);
+    const started = { ...fresh, tips: ['start'] };
+    expect(quickLevels(started)).toEqual(['normal', 'normal', 'normal']);
+    const quickPlayed = { ...fresh, stats: { ...fresh.stats, quickGames: 1 } };
+    expect(quickLevels(quickPlayed)).toEqual(['normal', 'normal', 'normal']);
+  });
+});

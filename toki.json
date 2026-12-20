@@ -7,16 +7,10 @@
   "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
   "category": "strategy",
   "engine": "Three.js",
-  "version": "2.0",
-  "update_title": "Quick games and three new boards",
+  "version": "2.0.1",
+  "update_title": "A gentler first game",
   "notes": [
-    "New quick game: 12 rounds, more start money, the richest player wins. One tap on the title screen starts one, and it is done in about 15 minutes.",
-    "Three new boards: Sunny Bay, where summer and winter change the rents; Snowpeak, where snowstorms close whole districts; and Byte City, where the market booms and busts.",
-    "Each new board has its own streets, cards and a special field: the Lucky Wheel, the Weather Station and the Stock Exchange.",
-    "Your first games explain the rules when they come up: buying, rent, auctions, building, trading and more.",
-    "Earn four new vehicles, five dice and five table looks by playing. At online tables everyone sees your dice and the host's table.",
-    "14 new achievements and new high-score lists for quick games and each new board.",
-    "The game fits better in the small window on phones."
+    "Your very first quick game now starts against easy computers, so it is a gentler start. From the second game on, the computers are normal again."
   ],
   "cover_image": "cover.jpg",
   "screenshots": [
