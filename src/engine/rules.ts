@@ -1,7 +1,7 @@
 // Pure rule helpers shared by the engine, the views, the bots and the hosts.
 // They only read public state, so they work on GameState and GameView alike.
 import { getBoard } from './boards';
-import type { BoardDef, FieldDef, Pending, PlayerState, PublicGame, Standing, TradeOffer, TradeSide } from './types';
+import type { BoardDef, FieldDef, Pending, PlayerState, PublicGame, Season, Standing, TradeOffer, TradeSide } from './types';
 
 export const AUCTION_MIN_BID = 10;
 export const AUCTION_MIN_RAISE = 10;
@@ -11,6 +11,50 @@ export const MAX_DOUBLES = 3;
 export const MAX_IMPOUND_TRIES = 3;
 /** Buildings per field: 4 shops, then the tower (5). */
 export const TOWER = 5;
+/** Seaside: rounds per season (summer first). */
+export const SEASON_ROUNDS = 3;
+/** Rent factor of a district in its own season, and out of it. */
+export const SEASON_UP = 1.5;
+export const SEASON_DOWN = 0.5;
+/** Tech city: rent factor of start-up districts in a boom and in a bust. */
+export const BOOM = 2;
+export const BUST = 0.5;
+/** Lucky Wheel: + from the bank, - to pay (one is picked at random). */
+export const WHEEL = [150, 100, 50, 25, -50, -100];
+
+export function seasonOf(round: number): Season {
+  return Math.floor((Math.max(1, round) - 1) / SEASON_ROUNDS) % 2 === 0 ? 'summer' : 'winter';
+}
+
+/** Last round of the season that `round` is in. */
+export function seasonUntil(round: number): number {
+  return (Math.floor((Math.max(1, round) - 1) / SEASON_ROUNDS) + 1) * SEASON_ROUNDS;
+}
+
+/** Is the street snowed in right now (no rent, no building)? */
+export function snowedIn(g: PublicGame, index: number): boolean {
+  const s = g.fields[index]?.snow;
+  return typeof s === 'number' && s >= g.round;
+}
+
+/** The market mood that applies now (null = calm). */
+export function marketNow(g: PublicGame): 'boom' | 'bust' | null {
+  return g.market && g.market.until >= g.round ? g.market.mood : null;
+}
+
+/** Rent factor of a property from the board's rule (seasons, market); 1 for everything else. */
+export function rentFactor(g: PublicGame, index: number): number {
+  const def = fieldDef(g, index);
+  if (def.kind !== 'property') return 1;
+  const b = boardOf(g);
+  const tag = b.districts.find((d) => d.id === def.district)?.tag;
+  if ((tag === 'summer' || tag === 'winter') && b.rule === 'seasons') return seasonOf(g.round) === tag ? SEASON_UP : SEASON_DOWN;
+  if (tag === 'startup' && b.rule === 'market') {
+    const m = marketNow(g);
+    return m === 'boom' ? BOOM : m === 'bust' ? BUST : 1;
+  }
+  return 1;
+}
 
 export function boardOf(g: PublicGame): BoardDef {
   return getBoard(g.config.board);
@@ -64,9 +108,10 @@ export function rentFor(g: PublicGame, index: number, diceSum: number): number {
   if (!fs.owner || fs.mortgaged || !isOwnable(def)) return 0;
   const b = boardOf(g);
   if (def.kind === 'property') {
-    if (fs.buildings > 0) return def.rent![fs.buildings];
-    const base = def.rent![0];
-    return ownsDistrict(g, def.district!, fs.owner) ? base * 2 : base;
+    if (snowedIn(g, index)) return 0;
+    const raw = fs.buildings > 0 ? def.rent![fs.buildings] : ownsDistrict(g, def.district!, fs.owner) ? def.rent![0] * 2 : def.rent![0];
+    const f = rentFactor(g, index);
+    return f === 1 ? raw : Math.max(1, Math.round(raw * f));
   }
   if (def.kind === 'transit') {
     const n = countKind(g, fs.owner, 'transit');
@@ -95,6 +140,7 @@ export function canBuildOn(g: PublicGame, pid: string, index: number): boolean {
   if (def.kind !== 'property' || fs.owner !== pid || fs.buildings >= TOWER) return false;
   const fields = districtFields(g, def.district!);
   if (!fields.every((i) => g.fields[i].owner === pid && !g.fields[i].mortgaged)) return false;
+  if (fields.some((i) => snowedIn(g, i))) return false;
   const min = Math.min(...fields.map((i) => g.fields[i].buildings));
   return fs.buildings === min;
 }

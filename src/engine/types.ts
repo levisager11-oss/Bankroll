@@ -1,18 +1,22 @@
 // Public types of the Bankroll rules engine. These are the contract for the
 // client, the bots and the hosts. Everything here is plain JSON.
 
-export type BoardId = 'compact' | 'big';
+export const BOARD_IDS = ['compact', 'big', 'seaside', 'ski', 'tech'] as const;
+export type BoardId = (typeof BOARD_IDS)[number];
 export type EndMode = 'lastStanding' | 'rounds';
 export type StartMoney = 'low' | 'normal' | 'high';
 export type Speed = 'slow' | 'normal' | 'fast';
 export type BotLevel = 'easy' | 'normal' | 'hard';
 export type DeckId = 'news' | 'luck';
 
-export const PIECES = ['taxi', 'foodtruck', 'scooter', 'tram', 'crane', 'helicopter', 'bus', 'van'] as const;
+/** The first 8 are open to everyone; the rest are unlocked by playing (client side). */
+export const PIECES = ['taxi', 'foodtruck', 'scooter', 'tram', 'crane', 'helicopter', 'bus', 'van', 'sailboat', 'snowmobile', 'robot', 'limo'] as const;
 export type PieceId = (typeof PIECES)[number];
 export const COLORS = ['red', 'blue', 'green', 'yellow', 'purple', 'orange', 'teal', 'pink'] as const;
 export type ColorId = (typeof COLORS)[number];
 export const ROUND_OPTIONS = [12, 20, 30] as const;
+/** A quick game: this many rounds, high start money, the richest wins. */
+export const QUICK_ROUNDS = 12;
 
 /** House rules chosen at game start. */
 export interface GameConfig {
@@ -29,6 +33,8 @@ export interface GameConfig {
   turnTimer: number;
   /** Animation hint for clients (hosts use it to pace bots). Engine ignores it. */
   speed: Speed;
+  /** Quick game: QUICK_ROUNDS rounds with high start money (sets endMode, rounds, startMoney). Older rooms lack it. */
+  quick?: boolean;
 }
 
 /** One seat at game start. `bot` null = human. */
@@ -51,7 +57,16 @@ export type FieldKind =
   | 'transit'
   | 'utility'
   | 'card'
-  | 'tax';
+  | 'tax'
+  /** A square with a board rule of its own (Lucky Wheel, Weather Station, Stock Exchange). */
+  | 'special';
+
+/** What a special square does. */
+export type SpecialId = 'wheel' | 'storm' | 'exchange';
+/** Districts whose rent follows the board's rule: seasons (seaside) or the market (tech city). */
+export type DistrictTag = 'summer' | 'winter' | 'startup';
+export type Season = 'summer' | 'winter';
+export type MarketMood = 'boom' | 'bust';
 
 export interface FieldDef {
   index: number;
@@ -70,6 +85,8 @@ export interface FieldDef {
   deck?: DeckId;
   /** Tax fields. */
   tax?: number;
+  /** Special fields. */
+  special?: SpecialId;
 }
 
 export interface DistrictDef {
@@ -77,6 +94,7 @@ export interface DistrictDef {
   /** Display color (hex). */
   color: string;
   fields: number[];
+  tag?: DistrictTag;
 }
 
 export interface BoardDef {
@@ -95,6 +113,8 @@ export interface BoardDef {
   parkIndex: number;
   /** Hard cap on rounds for every game (net worth decides then). */
   maxRounds: number;
+  /** The board's own rule: summer and winter rents, snowstorms, or a boom-and-bust market. */
+  rule: 'seasons' | 'snow' | 'market' | null;
 }
 
 // ---------- Cards ----------
@@ -111,12 +131,19 @@ export type CardEffect =
   | { k: 'collectEach'; amount: number }
   | { k: 'payEach'; amount: number }
   | { k: 'pass' }
-  | { k: 'impound' };
+  | { k: 'impound' }
+  /** The next district ahead of the player is snowed in. */
+  | { k: 'snowstorm' }
+  /** All snow is cleared and the player collects `amount`. */
+  | { k: 'plow'; amount: number }
+  | { k: 'market'; mood: MarketMood };
 
 export interface CardDef {
   id: string;
   deck: DeckId;
   effect: CardEffect;
+  /** Only in the decks of these boards (default: every board). */
+  boards?: BoardId[];
 }
 
 // ---------- State ----------
@@ -164,6 +191,8 @@ export interface FieldState {
   /** 0..4 shops, 5 = tower. */
   buildings: number;
   mortgaged: boolean;
+  /** Snowed in (no rent, no building) up to and including this round. */
+  snow?: number;
 }
 
 export interface TradeSide {
@@ -234,6 +263,8 @@ export interface GameState {
   bank: { paid: number; received: number };
   winner: string | null;
   endReason: 'lastStanding' | 'rounds' | 'cap' | null;
+  /** Tech city: a boom or a bust up to and including round `until` (missing in older games). */
+  market?: { mood: MarketMood; until: number } | null;
   /** Hidden: draw order of each deck (front = next). */
   decks: Record<DeckId, string[]>;
   /** Hidden: RNG state. */
@@ -331,6 +362,15 @@ export type GameEvent =
   | { t: 'fieldFreed'; field: number }
   | { t: 'turnEnded'; playerId: string }
   | { t: 'autoPlayed'; playerId: string }
+  /** Seaside: a new season begins (also at the start); it lasts up to and including round `until`. */
+  | { t: 'season'; season: Season; until: number }
+  /** Lucky Wheel: + won from the bank, - to pay. */
+  | { t: 'wheel'; playerId: string; amount: number }
+  | { t: 'snowstorm'; district: string; until: number; playerId: string | null }
+  /** Snow melted (district) or was cleared by a plow (district null = everywhere). */
+  | { t: 'snowCleared'; district: string | null }
+  /** Tech city: the market turns (calm = back to normal). */
+  | { t: 'market'; mood: MarketMood | 'calm'; until: number }
   | { t: 'gameOver'; reason: 'lastStanding' | 'rounds' | 'cap'; winner: string | null; standings: Standing[] };
 
 export type ApplyResult = { state: GameState; events: GameEvent[] } | { error: string };

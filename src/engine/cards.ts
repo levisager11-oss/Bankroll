@@ -1,5 +1,6 @@
-// The two card decks. Texts live in ./texts keyed by card id.
-import type { CardDef, DeckId } from './types';
+// The two card decks. Texts live in ./texts keyed by card id. Cards with `boards` are only
+// shuffled into the decks of those boards (the theme boards get a few of their own).
+import type { BoardId, CardDef, DeckId } from './types';
 
 export const CARDS: CardDef[] = [
   // City News
@@ -36,6 +37,21 @@ export const CARDS: CardDef[] = [
   { id: 'luck-goodlawyer', deck: 'luck', effect: { k: 'pass' } },
   { id: 'luck-towed', deck: 'luck', effect: { k: 'impound' } },
   { id: 'luck-homecoming', deck: 'luck', effect: { k: 'moveTo', target: 'start' } },
+  // Sunny Bay
+  { id: 'sea-sandcastle', deck: 'news', effect: { k: 'gain', amount: 75 }, boards: ['seaside'] },
+  { id: 'sea-jellyfish', deck: 'news', effect: { k: 'pay', amount: 50 }, boards: ['seaside'] },
+  { id: 'sea-surf', deck: 'luck', effect: { k: 'moveTo', target: 'nearestTransit' }, boards: ['seaside'] },
+  { id: 'sea-bottle', deck: 'luck', effect: { k: 'gain', amount: 100 }, boards: ['seaside'] },
+  // Snowpeak
+  { id: 'ski-storm', deck: 'news', effect: { k: 'snowstorm' }, boards: ['ski'] },
+  { id: 'ski-avalanche', deck: 'news', effect: { k: 'back', steps: 3 }, boards: ['ski'] },
+  { id: 'ski-plow', deck: 'luck', effect: { k: 'plow', amount: 50 }, boards: ['ski'] },
+  { id: 'ski-medal', deck: 'luck', effect: { k: 'gain', amount: 100 }, boards: ['ski'] },
+  // Byte City
+  { id: 'tech-ipo', deck: 'news', effect: { k: 'market', mood: 'boom' }, boards: ['tech'] },
+  { id: 'tech-bubble', deck: 'news', effect: { k: 'market', mood: 'bust' }, boards: ['tech'] },
+  { id: 'tech-bounty', deck: 'luck', effect: { k: 'gain', amount: 100 }, boards: ['tech'] },
+  { id: 'tech-repair', deck: 'luck', effect: { k: 'pay', amount: 50 }, boards: ['tech'] },
 ];
 
 const BY_ID: Record<string, CardDef> = Object.fromEntries(CARDS.map((c) => [c.id, c]));
@@ -44,11 +60,12 @@ export function getCard(id: string): CardDef {
   return BY_ID[id];
 }
 
-export function deckCards(deck: DeckId): string[] {
-  return CARDS.filter((c) => c.deck === deck).map((c) => c.id);
+/** The cards of a deck on a board, in list order. */
+export function deckCards(deck: DeckId, board?: BoardId): string[] {
+  return CARDS.filter((c) => c.deck === deck && (!c.boards || (board && c.boards.includes(board)))).map((c) => c.id);
 }
 
 /** Card id of the release pass in a deck. */
 export function passCardOf(deck: DeckId): string {
-  return CARDS.find((c) => c.deck === deck && c.effect.k === 'pass')!.id;
+  return CARDS.find((c) => c.deck === deck && c.effect.k === 'pass' && !c.boards)!.id;
 }

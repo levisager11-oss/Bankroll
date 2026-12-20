@@ -4,6 +4,7 @@ import { legalActions } from '../src/engine/legal';
 import { makeRng } from '../src/engine/rng';
 import { boardOf, ownedFields, pendingOf } from '../src/engine/rules';
 import type { Action, GameState } from '../src/engine/types';
+import { BOARD_IDS } from '../src/engine/types';
 import { moneyBalance, seats } from './helpers';
 
 function pickOne<T>(rng: () => number, xs: T[]): T {
@@ -90,11 +91,11 @@ function checkInvariants(g: GameState, balance: number): void {
 describe('fuzz', () => {
   it('random legal and illegal actions never break the rules and every game ends', () => {
     let total = 0;
-    for (let k = 0; k < 24; k++) {
+    for (let k = 0; k < 30; k++) {
       const rng = makeRng(1234 + k);
       const n = 2 + (k % 7);
       let g = createGame(
-        { board: k % 2 ? 'compact' : 'big', jackpot: k % 3 === 0, auctions: k % 4 !== 1, endMode: k % 5 === 0 ? 'rounds' : 'lastStanding', rounds: 12 },
+        { board: BOARD_IDS[k % BOARD_IDS.length], jackpot: k % 3 === 0, auctions: k % 4 !== 1, endMode: k % 5 === 0 ? 'rounds' : 'lastStanding', rounds: 12 },
         seats(n),
         k,
       );

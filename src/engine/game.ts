@@ -25,9 +25,13 @@ import {
   pendingOf,
   playerById,
   rentFor,
+  seasonOf,
+  seasonUntil,
   sellRefund,
+  snowedIn,
   standings,
   validateTrade,
+  WHEEL,
 } from './rules';
 import type {
   Action,
@@ -44,7 +48,7 @@ import type {
   Step,
   TradeOffer,
 } from './types';
-import { COLORS, PIECES } from './types';
+import { BOARD_IDS, COLORS, PIECES, QUICK_ROUNDS } from './types';
 
 export const DEFAULT_CONFIG: GameConfig = {
   board: 'big',
@@ -55,20 +59,23 @@ export const DEFAULT_CONFIG: GameConfig = {
   jackpot: false,
   turnTimer: 0,
   speed: 'normal',
+  quick: false,
 };
 
 /** Fill in defaults and clamp a (partial, untrusted) config. */
 export function normalizeConfig(c: Partial<GameConfig> = {}): GameConfig {
   const x = { ...DEFAULT_CONFIG, ...c };
+  const quick = x.quick === true;
   return {
-    board: x.board === 'compact' ? 'compact' : 'big',
-    endMode: x.endMode === 'rounds' ? 'rounds' : 'lastStanding',
-    rounds: Math.max(1, Math.min(200, Math.floor(Number(x.rounds) || 20))),
-    startMoney: x.startMoney === 'low' || x.startMoney === 'high' ? x.startMoney : 'normal',
+    board: BOARD_IDS.includes(x.board) ? x.board : 'big',
+    endMode: quick || x.endMode === 'rounds' ? 'rounds' : 'lastStanding',
+    rounds: quick ? QUICK_ROUNDS : Math.max(1, Math.min(200, Math.floor(Number(x.rounds) || 20))),
+    startMoney: quick ? 'high' : x.startMoney === 'low' || x.startMoney === 'high' ? x.startMoney : 'normal',
     auctions: !!x.auctions,
     jackpot: !!x.jackpot,
     turnTimer: Math.max(0, Math.min(600, Math.floor(Number(x.turnTimer) || 0))),
     speed: x.speed === 'slow' || x.speed === 'fast' ? x.speed : 'normal',
+    quick,
   };
 }
 
@@ -152,21 +159,79 @@ export function createGame(config: Partial<GameConfig>, players: PlayerSetup[], 
     bank: { paid: 0, received: 0 },
     winner: null,
     endReason: null,
+    market: null,
     decks: { news: [], luck: [] },
     rng: seed >>> 0,
   };
-  g.decks.news = shuffle(g, deckCards('news'));
-  g.decks.luck = shuffle(g, deckCards('luck'));
+  g.decks.news = shuffle(g, deckCards('news', cfg.board));
+  g.decks.luck = shuffle(g, deckCards('luck', cfg.board));
   return g;
 }
 
 /** Events that describe the opening of a fresh game (for the first update). */
 export function openingEvents(g: GameState): GameEvent[] {
-  return [
+  const ev: GameEvent[] = [
     { t: 'gameStarted', players: g.players.map((p) => p.id), board: g.config.board },
     { t: 'roundStarted', round: g.round },
-    { t: 'turnStarted', playerId: currentPlayer(g).id, round: g.round },
   ];
+  if (boardOf(g).rule === 'seasons') ev.push({ t: 'season', season: seasonOf(g.round), until: seasonUntil(g.round) });
+  ev.push({ t: 'turnStarted', playerId: currentPlayer(g).id, round: g.round });
+  return ev;
+}
+
+/** What changes with a new round on the theme boards: seasons turn, snow melts, the market calms. */
+function newRoundRules(g: GameState, ev: GameEvent[]): void {
+  const b = boardOf(g);
+  if (b.rule === 'seasons' && seasonOf(g.round) !== seasonOf(g.round - 1)) ev.push({ t: 'season', season: seasonOf(g.round), until: seasonUntil(g.round) });
+  const melted = new Set<string>();
+  g.fields.forEach((fs, i) => {
+    if (typeof fs.snow === 'number' && fs.snow < g.round) {
+      delete fs.snow;
+      melted.add(b.fields[i].district ?? '');
+    }
+  });
+  for (const d of melted) ev.push({ t: 'snowCleared', district: d });
+  if (g.market && g.market.until < g.round) {
+    g.market = null;
+    ev.push({ t: 'market', mood: 'calm', until: g.round });
+  }
+}
+
+/** Snow in a district for the rest of this round and the next. */
+function snowIn(g: GameState, district: string, by: string | null, ev: GameEvent[]): void {
+  const until = g.round + 1;
+  for (const i of boardOf(g).districts.find((d) => d.id === district)?.fields ?? []) g.fields[i].snow = Math.max(g.fields[i].snow ?? 0, until);
+  ev.push({ t: 'snowstorm', district, until, playerId: by });
+}
+
+function setMarket(g: GameState, mood: 'boom' | 'bust', ev: GameEvent[]): void {
+  g.market = { mood, until: g.round + 1 };
+  ev.push({ t: 'market', mood, until: g.market.until });
+}
+
+/** A special square: the Lucky Wheel, the Weather Station or the Stock Exchange. */
+function special(g: GameState, p: PlayerState, i: number, ev: GameEvent[]): void {
+  const b = boardOf(g);
+  switch (fieldDef(g, i).special) {
+    case 'wheel': {
+      const amount = WHEEL[Math.floor(rand(g) * WHEEL.length)];
+      ev.push({ t: 'wheel', playerId: p.id, amount });
+      if (amount > 0) bankPay(g, p, amount);
+      else g.queue.unshift(charge(p.id, null, -amount, 'card', g.config.jackpot));
+      return;
+    }
+    case 'storm': {
+      // a district with streets that someone owns (else any), not snowed in already
+      const free = b.districts.filter((d) => !d.fields.some((f) => snowedIn(g, f)));
+      const owned = free.filter((d) => d.fields.some((f) => g.fields[f].owner));
+      const list = owned.length ? owned : free;
+      if (list.length) snowIn(g, list[Math.floor(rand(g) * list.length)].id, p.id, ev);
+      return;
+    }
+    case 'exchange':
+      setMarket(g, rand(g) < 0.5 ? 'boom' : 'bust', ev);
+      return;
+  }
 }
 
 // ---------- money ----------
@@ -316,6 +381,9 @@ function land(g: GameState, p: PlayerState, ev: GameEvent[]): boolean {
     case 'towaway':
       impound(g, p, 'towaway', ev);
       return false;
+    case 'special':
+      special(g, p, i, ev);
+      return false;
     case 'park':
       if (potRule && g.jackpot > 0) {
         const amount = g.jackpot;
@@ -417,6 +485,33 @@ function drawCard(g: GameState, p: PlayerState, deck: DeckId, ev: GameEvent[]): 
     case 'impound':
       impound(g, p, 'card', ev);
       break;
+    case 'snowstorm': {
+      // the next district ahead of the player
+      for (let k = 1; k <= b.size; k++) {
+        const f = b.fields[(p.position + k) % b.size];
+        if (f.kind === 'property' && f.district) {
+          snowIn(g, f.district, p.id, ev);
+          break;
+        }
+      }
+      break;
+    }
+    case 'plow': {
+      let any = false;
+      for (const fs of g.fields) {
+        if (fs.snow !== undefined) {
+          delete fs.snow;
+          any = true;
+        }
+      }
+      if (any) ev.push({ t: 'snowCleared', district: null });
+      bankPay(g, p, e.amount);
+      ev.push({ t: 'cardCash', playerId: p.id, amount: e.amount });
+      break;
+    }
+    case 'market':
+      setMarket(g, e.mood, ev);
+      break;
   }
 }
 
@@ -449,6 +544,7 @@ function nextTurn(g: GameState, ev: GameEvent[]): void {
       return;
     }
     ev.push({ t: 'roundStarted', round: g.round });
+    newRoundRules(g, ev);
   }
   g.turn = { current: next, doubles: 0, again: false, dice: null, proposals: {} };
   g.turns++;

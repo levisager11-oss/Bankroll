@@ -6,6 +6,7 @@ import { applyAction, createGame } from '../src/engine/game';
 import { makeRng } from '../src/engine/rng';
 import { pendingOf } from '../src/engine/rules';
 import type { BotLevel } from '../src/engine/types';
+import { BOARD_IDS } from '../src/engine/types';
 import { viewFor } from '../src/engine/view';
 import { own, seats } from './helpers';
 
@@ -13,7 +14,7 @@ describe('bots', () => {
   it('play whole games on both boards with 2 to 8 players without illegal moves', () => {
     const levels: BotLevel[] = ['easy', 'normal', 'hard'];
     let trades = 0;
-    for (const board of ['compact', 'big'] as const) {
+    for (const board of BOARD_IDS) {
       for (const n of [2, 3, 5, 8]) {
         for (let k = 0; k < 3; k++) {
           const r = playBotGame({ board, jackpot: k === 1, auctions: k !== 2 }, Array.from({ length: n }, (_, i) => levels[(i + k) % 3]), n * 100 + k);
