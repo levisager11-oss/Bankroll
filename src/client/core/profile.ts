@@ -87,6 +87,16 @@ export const DEFAULT_SETUP: SetupPrefs = {
   quick: true,
 };
 
+/** True until the player has started or finished any game (the tips are shown from the first game on). */
+export function isFirstGame(p: Pick<Profile, 'stats' | 'tips'>): boolean {
+  return p.stats.games === 0 && p.stats.quickGames === 0 && p.tips.length === 0;
+}
+
+/** Computers for the one-tap quick game: easy ones for a player's very first game, then the chosen levels. */
+export function quickLevels(p: Pick<Profile, 'stats' | 'tips' | 'setup'>): BotLevel[] {
+  return isFirstGame(p) ? p.setup.levels.map((): BotLevel => 'easy') : [...p.setup.levels];
+}
+
 export function randomToken(): string {
   const a = new Uint8Array(12);
   globalThis.crypto?.getRandomValues?.(a);

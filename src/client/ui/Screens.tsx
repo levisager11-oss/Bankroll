@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import type { BotLevel } from '../../engine/types';
 import { QUICK_ROUNDS } from '../../engine/types';
 import { go, profile, setProfile } from '../app';
+import { quickLevels } from '../core/profile';
 import { loadSave } from '../core/save';
 import { tokiEvent } from '../core/toki';
 import { isUnlocked, lookKey, LOOKS, progress, type Look, type Need } from '../core/looks';
@@ -23,7 +24,7 @@ import { ProfileEditor, RulesEditor, type RulesValue } from './Editors';
 /** Start a quick game against the computers from the setup, in one tap. */
 export function startQuick(): void {
   const su = profile.value.setup;
-  const s = Session.startLocal({ quick: true, board: su.board, auctions: su.auctions, jackpot: su.jackpot, turnTimer: su.turnTimer }, su.levels);
+  const s = Session.startLocal({ quick: true, board: su.board, auctions: su.auctions, jackpot: su.jackpot, turnTimer: su.turnTimer }, quickLevels(profile.value));
   setSession(s);
   go('game');
 }
