@@ -1,12 +1,12 @@
 // The in-game HUD over the 3D board: players strip, banners, the action area, side buttons.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { boardOf, currentPlayer, fieldDef, playerById } from '../../engine/rules';
+import { boardOf, currentPlayer, fieldDef, marketNow, playerById, seasonOf, seasonUntil, snowedIn } from '../../engine/rules';
 import type { GameView, PlayerState } from '../../engine/types';
 import { go, openModal, profile, setProfile, stage, ui } from '../app';
 import { PLAYER_COLORS } from '../core/colors';
 import { NO_STORE, useStore } from '../core/store';
 import { current, setSession, type Session } from '../game/session';
-import { cardText, deckName, fieldTitle, lang, money, t } from '../i18n/index';
+import { cardText, deckName, districtName, fieldTitle, lang, money, t } from '../i18n/index';
 import { Btn, Countdown, Note, PieceImg } from './common';
 import { Icon } from './icons';
 import { AuctionPanel, DebtPanel, GameOverPanel, IncomingTrade } from './Panels';
@@ -89,10 +89,11 @@ export function Game() {
     stage.scene?.setHighlight(deedField ?? decisionField);
   }, [deedField, decisionField]);
 
-  // when a decision of mine shows up, look at it
+  // when a decision of mine shows up, look at it (and explain it the first times)
   const myTurnKey = ready && view && me ? `${view.seq}:${ph?.kind}` : '';
   useEffect(() => {
     const sc = stage.scene;
+    if (s && view && ready) s.checkTips(view);
     if (!sc || !view || !me || !ready) return;
     const mine = view.pending.some((p) => p.playerId === me);
     if (!mine) return;
@@ -179,6 +180,7 @@ export function Game() {
       </div>
       <LogPanel s={s} />
       <div class={`hud-bottom ${over ? 'hud-bottom-over' : ''}`} ref={botRef}>
+        {s.tip && !over && <CoachTip s={s} />}
         {over ? <GameOverPanel s={s} view={view} /> : <ActionArea s={s} view={view} ready={ready} />}
       </div>
     </div>
@@ -248,14 +250,62 @@ function PlayersStrip(props: { s: Session; view: GameView }) {
 function InfoLine(props: { view: GameView }) {
   const v = props.view;
   const cap = v.config.endMode === 'rounds' ? v.config.rounds : 0;
+  const b = boardOf(v);
+  const mood = b.rule === 'market' ? marketNow(v) : null;
+  const snowed = b.rule === 'snow' ? b.districts.filter((d) => d.fields.some((i) => snowedIn(v, i))) : [];
   return (
-    <div class="info-line">
+    <div class="info-line" data-testid="info-line">
       <span>{cap ? t('roundOf', { n: v.round, m: cap }) : t('round', { n: v.round })}</span>
       {v.config.jackpot && (
         <span>
           <Icon name="tree" size={14} /> {t('jackpotPot', { amount: money(v.jackpot) })}
         </span>
       )}
+      {b.rule === 'seasons' && (
+        <span class={`rule-chip rule-${seasonOf(v.round)}`} data-testid="rule-chip">
+          <Icon name={seasonOf(v.round) === 'summer' ? 'sun' : 'snow'} size={14} /> {t('seasonLine', { season: t(`season_${seasonOf(v.round)}`), n: seasonUntil(v.round) })}
+        </span>
+      )}
+      {mood && v.market && (
+        <span class={`rule-chip rule-${mood}`} data-testid="rule-chip">
+          <Icon name={mood === 'boom' ? 'chartUp' : 'chartDown'} size={14} /> {t('marketLine', { mood: t(`market_${mood}`), n: v.market.until })}
+        </span>
+      )}
+      {snowed.length > 0 && (
+        <span class="rule-chip rule-snow" data-testid="rule-chip">
+          <Icon name="snow" size={14} /> {t('snowLine', { list: snowed.map((d) => districtName(d.id)).join(', ') })}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A tip of the guided first games, above the action area. */
+function CoachTip(props: { s: Session }) {
+  const tip = props.s.tip!;
+  const v = props.s.view;
+  return (
+    <div class="coach" role="status" key={tip.n} data-testid="coach-tip">
+      <span class="coach-icon" aria-hidden="true">
+        <Icon name="bulb" size={22} />
+      </span>
+      <p>{t(tip.key, { n: v?.config.rounds ?? 12 })}</p>
+      <div class="coach-btns">
+        <button type="button" class="coach-ok" onClick={() => props.s.dismissTip()} data-testid="tip-ok">
+          {t('gotIt')}
+        </button>
+        <button
+          type="button"
+          class="coach-off"
+          onClick={() => {
+            setProfile((x) => ({ ...x, showTips: false }));
+            props.s.dismissTip();
+          }}
+          data-testid="tip-off"
+        >
+          {t('tipsOff')}
+        </button>
+      </div>
     </div>
   );
 }

@@ -156,6 +156,118 @@
       "description": "Win 25 games that count for the high scores.",
       "description_de": "Gewinne 25 Spiele, die für die Bestenliste zählen.",
       "icon": "👑"
+    },
+    {
+      "id": "first-game",
+      "name": "Game night",
+      "name_de": "Spieleabend",
+      "description": "Play a game to the end.",
+      "description_de": "Spiele ein Spiel bis zum Ende.",
+      "icon": "🎲"
+    },
+    {
+      "id": "new-look",
+      "name": "Fresh paint",
+      "name_de": "Frische Farbe",
+      "description": "Unlock a new vehicle, dice or table.",
+      "description_de": "Schalte ein neues Fahrzeug, neue Würfel oder einen neuen Tisch frei.",
+      "icon": "🎨"
+    },
+    {
+      "id": "quick-win",
+      "name": "Quick thinker",
+      "name_de": "Schnelldenker",
+      "description": "Win a quick game.",
+      "description_de": "Gewinne ein schnelles Spiel.",
+      "icon": "⏱️"
+    },
+    {
+      "id": "big-spin",
+      "name": "Big spin",
+      "name_de": "Volltreffer",
+      "description": "Win 150 on the Lucky Wheel in Sunny Bay.",
+      "description_de": "Gewinne 150 am Glücksrad in Sunny Bay.",
+      "icon": "🎡"
+    },
+    {
+      "id": "high-season",
+      "name": "High season",
+      "name_de": "Hochsaison",
+      "description": "Collect 200 or more rent at once from a street in its best season.",
+      "description_de": "Kassiere 200 oder mehr Miete auf einmal von einer Strasse in ihrer besten Saison.",
+      "icon": "☀️"
+    },
+    {
+      "id": "storm-maker",
+      "name": "Storm maker",
+      "name_de": "Sturmmacher",
+      "description": "Snow in a district another player owns streets in.",
+      "description_de": "Lass ein Viertel einschneien, in dem jemand anderes Strassen besitzt.",
+      "icon": "❄️"
+    },
+    {
+      "id": "to-the-moon",
+      "name": "To the moon",
+      "name_de": "Zum Mond",
+      "description": "Collect rent from a start-up during a boom in Byte City.",
+      "description_de": "Kassiere in Byte City während eines Booms Miete von einem Start-up.",
+      "icon": "📈"
+    },
+    {
+      "id": "win-seaside",
+      "name": "Beach boss",
+      "name_de": "Strandboss",
+      "description": "Win on Sunny Bay.",
+      "description_de": "Gewinne in Sunny Bay.",
+      "icon": "🏖️"
+    },
+    {
+      "id": "win-ski",
+      "name": "King of the mountain",
+      "name_de": "König der Berge",
+      "description": "Win on Snowpeak.",
+      "description_de": "Gewinne in Snowpeak.",
+      "icon": "⛷️"
+    },
+    {
+      "id": "win-tech",
+      "name": "Unicorn",
+      "name_de": "Einhorn",
+      "description": "Win in Byte City.",
+      "description_de": "Gewinne in Byte City.",
+      "icon": "🦄"
+    },
+    {
+      "id": "quick-fortune-5k",
+      "name": "Five grand",
+      "name_de": "Fünf Riesen",
+      "description": "End a quick game with a fortune of 5,000 or more.",
+      "description_de": "Beende ein schnelles Spiel mit einem Vermögen von 5'000 oder mehr.",
+      "icon": "💎"
+    },
+    {
+      "id": "quick-5",
+      "name": "Speed tycoon",
+      "name_de": "Tempo-Mogul",
+      "description": "Win 5 quick games that count for the high scores.",
+      "description_de": "Gewinne 5 schnelle Spiele, die für die Bestenliste zählen.",
+      "icon": "🏁"
+    },
+    {
+      "id": "world-tour",
+      "name": "World tour",
+      "name_de": "Weltreise",
+      "description": "Win on all five boards.",
+      "description_de": "Gewinne auf allen fünf Brettern.",
+      "icon": "🌍"
+    },
+    {
+      "id": "collector",
+      "name": "Collector",
+      "name_de": "Sammler",
+      "description": "Unlock every vehicle, dice and table.",
+      "description_de": "Schalte alle Fahrzeuge, Würfel und Tische frei.",
+      "icon": "🧳"
     }
   ],
   "boards": [
@@ -183,6 +295,34 @@
       "name": "Fastest knockout win (rounds)",
       "name_de": "Schnellster K.-o.-Sieg (Runden)",
       "score_order": "low",
+      "score_format": "points"
+    },
+    {
+      "id": "quick-fortune",
+      "name": "Quick game fortune",
+      "name_de": "Vermögen im schnellen Spiel",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "seaside-fortune",
+      "name": "Sunny Bay fortune",
+      "name_de": "Vermögen in Sunny Bay",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "ski-fortune",
+      "name": "Snowpeak fortune",
+      "name_de": "Vermögen in Snowpeak",
+      "score_order": "high",
+      "score_format": "points"
+    },
+    {
+      "id": "tech-fortune",
+      "name": "Byte City fortune",
+      "name_de": "Vermögen in Byte City",
+      "score_order": "high",
       "score_format": "points"
     }
   ]

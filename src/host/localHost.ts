@@ -58,7 +58,7 @@ export class LocalHost implements GameHost {
     if (this.closed) return;
     if (msg.type === 'join') {
       this.token = msg.token;
-      this.push({ type: 'join', token: msg.token, name: msg.name, piece: msg.piece, color: msg.color });
+      this.push({ type: 'join', token: msg.token, name: msg.name, piece: msg.piece, color: msg.color, dice: msg.dice, table: msg.table });
     } else if (this.seatId) {
       this.push({ type: 'message', seatId: this.seatId, msg });
     }

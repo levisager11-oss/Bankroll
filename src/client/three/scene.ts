@@ -13,7 +13,12 @@ import { deckSpots, drawCenter, drawRing, FONT, printLayout, ringUV, type DeckSp
 import { GameNight, MIN_PITCH } from './gameNight';
 import { boardGeo, fieldAt, fieldPoint, travelYaw, type BoardGeo } from './layout';
 import { canvasTexture, materials, PaintedTexture, releaseTexture, restoreTextures } from './materials';
-import { DIE_SIZE, deckFaceTexture, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, makePiece, makeShop, makeTower } from './models';
+import { DIE_SIZE, deckFaceTexture, dieMaterial, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, makePiece, makeShop, makeTower } from './models';
+import { snowedIn } from '../../engine/rules';
+import type { DiceLook, TableLook } from '../../host/protocol';
+
+/** Tints of the table's wood for each table look. */
+const TABLE_TINT: Record<TableLook, number> = { oak: 0xd8c2a8, walnut: 0x8a6650, cherry: 0xd48a6c, mint: 0x9fcfb4, midnight: 0x7d8bb8 };
 import { detectGfx, lowMemory, type Gfx, type Tier } from './quality';
 import { ease, Tweens } from './tween';
 
@@ -75,6 +80,9 @@ export class BoardScene {
   private stampGeo = new THREE.PlaneGeometry(0.8, 0.3);
   private highlight: THREE.Mesh;
   private dice: THREE.Mesh[] = [];
+  private diceLook: DiceLook = 'ivory';
+  private snow = new Map<number, THREE.Mesh>();
+  private snowMat: THREE.MeshStandardMaterial | null = null;
   private decks = new Map<DeckId, { group: THREE.Group; spot: DeckSpot }>();
   private frameTimes: number[] = [];
   private spinUntil = 0;
@@ -349,6 +357,7 @@ export class BoardScene {
   private buildBoardMesh(): void {
     for (const c of [...this.boardGroup.children]) this.boardGroup.remove(c);
     this.ownerTiles.clear();
+    this.snow.clear();
     this.buildings.clear();
     this.stamps.clear();
     for (const p of this.pieces.values()) this.scene.remove(p.group);
@@ -380,6 +389,7 @@ export class BoardScene {
     // dice rest near the center
     this.dice = [makeDie(), makeDie()];
     this.dice.forEach((d, i) => {
+      d.material = dieMaterial(this.diceLook);
       d.position.set(-0.3 + i * 0.6, BOARD_H + DIE_SIZE / 2, 0.9);
       d.quaternion.copy(dieQuaternion(i ? 3 : 5, 0.3 - i * 0.5));
       this.boardGroup.add(d);
@@ -391,7 +401,7 @@ export class BoardScene {
     const P = this.print;
     if (!P) return;
     P.ring.redraw((c) => drawRing(c, P.layout, this.boardId, this.lang, this.jackpot));
-    P.center.redraw((c) => drawCenter(c, P.layout, this.lang));
+    P.center.redraw((c) => drawCenter(c, P.layout, this.lang, this.boardId));
     for (const [deck, d] of this.decks) {
       const top = d.group.userData.top as THREE.MeshStandardMaterial;
       const old = top.map;
@@ -487,8 +497,60 @@ export class BoardScene {
       this.setOwner(i, owner ? PLAYER_COLORS[owner.color] : null, fs.mortgaged);
       this.setBuildings(i, fs.buildings);
       this.setStamp(i, !!fs.owner && fs.mortgaged);
+      this.setSnow(i, snowedIn(view, i));
     });
     this.invalidate();
+  }
+
+  /** The dice of the player who rolls next. */
+  setDiceLook(look: DiceLook): void {
+    if (look === this.diceLook) return;
+    this.diceLook = look;
+    for (const d of this.dice) d.material = dieMaterial(look);
+    this.invalidate();
+  }
+
+  /** The wood of the table (the host's look in online rooms). */
+  setTableLook(look: TableLook): void {
+    const tint = TABLE_TINT[look] ?? TABLE_TINT.oak;
+    const m = materials().table;
+    if (m.color.getHex() === tint) return;
+    m.color.setHex(tint);
+    this.invalidate();
+  }
+
+  /** A snowed-in street: a white blanket with drifts over the field. */
+  private setSnow(field: number, on: boolean): void {
+    const cur = this.snow.get(field);
+    if (!on) {
+      if (cur) {
+        this.boardGroup.remove(cur);
+        this.snow.delete(field);
+      }
+      return;
+    }
+    if (cur) return;
+    if (!this.snowMat) this.snowMat = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.9, transparent: true, opacity: 0.78 });
+    const f = this.geo.fields[field];
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(f.w * 0.94, 0.012, f.d * 0.94), this.snowMat);
+    const p = fieldPoint(f, 0, 0);
+    blanket.position.set(p.x, BOARD_H + 0.008, p.z);
+    blanket.rotation.y = f.rot;
+    blanket.receiveShadow = true;
+    // a few drifts along the field's outer edge
+    for (const [u, r] of [
+      [-0.3, 0.09],
+      [0.05, 0.12],
+      [0.32, 0.08],
+    ]) {
+      const drift = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8), this.snowMat);
+      drift.scale.set(1.4, 0.45, 1);
+      drift.position.set(u * f.w, 0.01, f.d * 0.32);
+      drift.castShadow = true;
+      blanket.add(drift);
+    }
+    this.boardGroup.add(blanket);
+    this.snow.set(field, blanket);
   }
 
   private setOwner(field: number, color: string | null, mortgaged: boolean): void {

@@ -364,6 +364,306 @@ const ICONS: Record<string, Icon> = {
   },
 };
 
+// ---------- icons of the theme boards ----------
+
+const circle = (c: CanvasRenderingContext2D, x: number, y: number, r: number) => {
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+};
+
+/** A snowflake of six spokes with little branches. */
+function flake(c: CanvasRenderingContext2D, s: number, color = '#3f7fb5'): void {
+  c.strokeStyle = color;
+  c.lineWidth = s * 0.06;
+  c.lineCap = 'round';
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    const x = Math.cos(a);
+    const y = Math.sin(a);
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(x * s * 0.42, y * s * 0.42);
+    for (const sgn of [-1, 1]) {
+      const b = a + sgn * 0.7;
+      c.moveTo(x * s * 0.26, y * s * 0.26);
+      c.lineTo(x * s * 0.26 + Math.cos(b) * s * 0.12, y * s * 0.26 + Math.sin(b) * s * 0.12);
+    }
+    c.stroke();
+  }
+}
+
+function sun(c: CanvasRenderingContext2D, s: number): void {
+  c.fillStyle = '#f2b632';
+  circle(c, 0, 0, s * 0.24);
+  c.fill();
+  c.strokeStyle = '#e09a14';
+  c.lineWidth = s * 0.08;
+  c.lineCap = 'round';
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    c.beginPath();
+    c.moveTo(Math.cos(a) * s * 0.33, Math.sin(a) * s * 0.33);
+    c.lineTo(Math.cos(a) * s * 0.45, Math.sin(a) * s * 0.45);
+    c.stroke();
+  }
+}
+
+function rocket(c: CanvasRenderingContext2D, s: number): void {
+  c.save();
+  c.rotate(Math.PI / 4);
+  c.fillStyle = '#fbf7ec';
+  c.beginPath();
+  c.moveTo(0, -s * 0.46);
+  c.quadraticCurveTo(s * 0.2, -s * 0.2, s * 0.14, s * 0.22);
+  c.lineTo(-s * 0.14, s * 0.22);
+  c.quadraticCurveTo(-s * 0.2, -s * 0.2, 0, -s * 0.46);
+  c.fill();
+  c.fillStyle = '#d64b3f';
+  c.beginPath();
+  c.moveTo(-s * 0.14, s * 0.06);
+  c.lineTo(-s * 0.3, s * 0.32);
+  c.lineTo(-s * 0.1, s * 0.22);
+  c.moveTo(s * 0.14, s * 0.06);
+  c.lineTo(s * 0.3, s * 0.32);
+  c.lineTo(s * 0.1, s * 0.22);
+  c.fill();
+  c.fillStyle = '#5b8fc9';
+  circle(c, 0, -s * 0.12, s * 0.07);
+  c.fill();
+  c.fillStyle = '#f2b632';
+  c.beginPath();
+  c.moveTo(-s * 0.09, s * 0.24);
+  c.lineTo(0, s * 0.46);
+  c.lineTo(s * 0.09, s * 0.24);
+  c.fill();
+  c.restore();
+}
+
+Object.assign(ICONS, {
+  'island-ferry': ICONS['harbor-ferry'],
+  'beach-tram': ICONS['metro-line'],
+  gondola: ICONS['cable-car'],
+  'mountain-train': ICONS['metro-line'],
+  hyperloop: ICONS['night-bus'],
+  'server-farm': ICONS['data-center'],
+  'tourist-tax': ICONS['city-fee'],
+  'lift-pass': ICONS['road-toll'],
+  'cloud-bill': ICONS['city-fee'],
+  'wave-power': (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s);
+    c.fillStyle = '#e9e2d0';
+    c.fillRect(-s * 0.05, -s * 0.36, s * 0.1, s * 0.46);
+    c.strokeRect(-s * 0.05, -s * 0.36, s * 0.1, s * 0.46);
+    for (let k = 0; k < 3; k++) {
+      c.save();
+      c.translate(0, -s * 0.36);
+      c.rotate((k / 3) * Math.PI * 2);
+      c.fillStyle = '#fbf7ec';
+      c.fillRect(-s * 0.03, -s * 0.3, s * 0.06, s * 0.3);
+      c.strokeRect(-s * 0.03, -s * 0.3, s * 0.06, s * 0.3);
+      c.restore();
+    }
+    c.strokeStyle = '#3f7fb5';
+    for (const y of [0.24, 0.38]) {
+      c.beginPath();
+      for (let x = -0.45; x <= 0.45; x += 0.15) c.quadraticCurveTo((x + 0.075) * s, (y - 0.07) * s, (x + 0.15) * s, y * s);
+      c.stroke();
+    }
+  },
+  'ice-works': (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s, '#3f7fb5');
+    for (const [x, y, r] of [
+      [-0.16, 0.06, 0.1],
+      [0.16, -0.04, -0.15],
+      [0, -0.26, 0.2],
+    ]) {
+      c.save();
+      c.translate(x * s, y * s);
+      c.rotate(r);
+      c.fillStyle = '#d6ecf7';
+      roundRect(c, -s * 0.16, -s * 0.16, s * 0.32, s * 0.32, s * 0.05);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#fff';
+      c.fillRect(-s * 0.1, -s * 0.1, s * 0.08, s * 0.05);
+      c.restore();
+    }
+  },
+  'lucky-wheel': (c: CanvasRenderingContext2D, s: number) => {
+    const cols = ['#d64b3f', '#f2c94c', '#3f7fb5', '#3e9a52', '#f08a3c', '#7e57c2'];
+    for (let k = 0; k < 6; k++) {
+      c.fillStyle = cols[k];
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.arc(0, 0, s * 0.42, (k / 6) * Math.PI * 2, ((k + 1) / 6) * Math.PI * 2);
+      c.closePath();
+      c.fill();
+    }
+    stroke(c, s);
+    circle(c, 0, 0, s * 0.42);
+    c.stroke();
+    c.fillStyle = '#fbf7ec';
+    circle(c, 0, 0, s * 0.08);
+    c.fill();
+    c.stroke();
+    c.fillStyle = INK;
+    c.beginPath();
+    c.moveTo(-s * 0.08, -s * 0.5);
+    c.lineTo(s * 0.08, -s * 0.5);
+    c.lineTo(0, -s * 0.34);
+    c.closePath();
+    c.fill();
+  },
+  'weather-station': (c: CanvasRenderingContext2D, s: number) => {
+    c.fillStyle = '#c9d6e2';
+    for (const [x, y, r] of [
+      [-0.16, -0.16, 0.18],
+      [0.08, -0.24, 0.22],
+      [0.26, -0.12, 0.16],
+    ]) {
+      circle(c, x * s, y * s, r * s);
+      c.fill();
+    }
+    c.fillRect(-s * 0.3, -s * 0.16, s * 0.7, s * 0.16);
+    c.save();
+    c.translate(-s * 0.16, s * 0.26);
+    flake(c, s * 0.42);
+    c.restore();
+    c.save();
+    c.translate(s * 0.2, s * 0.22);
+    flake(c, s * 0.32);
+    c.restore();
+  },
+  'stock-exchange': (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s);
+    c.beginPath();
+    c.moveTo(-s * 0.42, -s * 0.4);
+    c.lineTo(-s * 0.42, s * 0.38);
+    c.lineTo(s * 0.44, s * 0.38);
+    c.stroke();
+    c.lineWidth = s * 0.08;
+    c.strokeStyle = '#2e7a3e';
+    c.beginPath();
+    c.moveTo(-s * 0.34, s * 0.22);
+    c.lineTo(-s * 0.14, 0);
+    c.lineTo(0, s * 0.1);
+    c.lineTo(s * 0.32, -s * 0.3);
+    c.stroke();
+    c.fillStyle = '#2e7a3e';
+    c.beginPath();
+    c.moveTo(s * 0.4, -s * 0.4);
+    c.lineTo(s * 0.18, -s * 0.34);
+    c.lineTo(s * 0.36, -s * 0.16);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = '#d64b3f';
+    c.lineWidth = s * 0.05;
+    c.beginPath();
+    c.moveTo(-s * 0.3, -s * 0.28);
+    c.lineTo(-s * 0.06, -s * 0.12);
+    c.lineTo(s * 0.12, s * 0.24);
+    c.stroke();
+  },
+  chairlift: (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s);
+    c.beginPath();
+    c.moveTo(-s * 0.5, -s * 0.4);
+    c.lineTo(s * 0.5, -s * 0.2);
+    c.moveTo(0, -s * 0.3);
+    c.lineTo(0, s * 0.1);
+    c.stroke();
+    c.fillStyle = '#d64b3f';
+    roundRect(c, -s * 0.26, s * 0.02, s * 0.52, s * 0.12, s * 0.04);
+    c.fill();
+    c.stroke();
+    roundRect(c, -s * 0.26, -s * 0.16, s * 0.1, s * 0.2, s * 0.04);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(-s * 0.26, s * 0.3);
+    c.lineTo(s * 0.26, s * 0.3);
+    c.stroke();
+  },
+  'snow-cannons': (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s);
+    c.fillStyle = '#7b8a99';
+    c.save();
+    c.translate(-s * 0.1, s * 0.12);
+    c.rotate(-0.6);
+    roundRect(c, -s * 0.1, -s * 0.36, s * 0.2, s * 0.4, s * 0.06);
+    c.fill();
+    c.stroke();
+    c.restore();
+    c.beginPath();
+    c.moveTo(-s * 0.3, s * 0.42);
+    c.lineTo(-s * 0.1, s * 0.14);
+    c.lineTo(s * 0.1, s * 0.42);
+    c.stroke();
+    c.fillStyle = '#9cc6e4';
+    for (const [x, y, r] of [
+      [0.2, -0.24, 0.05],
+      [0.32, -0.36, 0.04],
+      [0.38, -0.16, 0.035],
+      [0.12, -0.4, 0.035],
+      [0.26, -0.06, 0.03],
+    ]) {
+      circle(c, x * s, y * s, r * s);
+      c.fill();
+    }
+  },
+  'hydro-dam': (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s);
+    c.fillStyle = '#8fc0de';
+    c.fillRect(-s * 0.46, -s * 0.4, s * 0.92, s * 0.3);
+    c.fillStyle = '#b9b2a4';
+    c.beginPath();
+    c.moveTo(-s * 0.46, -s * 0.1);
+    c.lineTo(s * 0.46, -s * 0.1);
+    c.lineTo(s * 0.36, s * 0.36);
+    c.lineTo(-s * 0.36, s * 0.36);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.strokeStyle = '#3f7fb5';
+    for (const x of [-0.14, 0.14]) {
+      c.beginPath();
+      c.moveTo(x * s, -s * 0.06);
+      c.lineTo(x * s, s * 0.44);
+      c.stroke();
+    }
+  },
+  'drone-taxi': (c: CanvasRenderingContext2D, s: number) => {
+    stroke(c, s);
+    c.fillStyle = '#f2c94c';
+    roundRect(c, -s * 0.2, -s * 0.08, s * 0.4, s * 0.24, s * 0.08);
+    c.fill();
+    c.stroke();
+    c.beginPath();
+    c.moveTo(-s * 0.2, -s * 0.02);
+    c.lineTo(-s * 0.36, -s * 0.2);
+    c.moveTo(s * 0.2, -s * 0.02);
+    c.lineTo(s * 0.36, -s * 0.2);
+    c.stroke();
+    for (const x of [-0.36, 0.36]) {
+      c.beginPath();
+      c.ellipse(x * s, -s * 0.24, s * 0.14, s * 0.035, 0, 0, Math.PI * 2);
+      c.stroke();
+    }
+    c.fillStyle = '#5b8fc9';
+    c.fillRect(-s * 0.1, -s * 0.03, s * 0.2, s * 0.08);
+  },
+});
+
+/** Little sign on a district's band: its season or the start-up rocket. */
+function tagBadge(ctx: CanvasRenderingContext2D, tag: string, s: number): void {
+  ctx.fillStyle = 'rgba(255,255,255,0.88)';
+  circle(ctx, 0, 0, s * 0.5);
+  ctx.fill();
+  if (tag === 'summer') sun(ctx, s * 0.9);
+  else if (tag === 'winter') flake(ctx, s * 0.9);
+  else rocket(ctx, s * 0.85);
+}
+
 function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k: number, half: number, l: Lang, board: ReturnType<typeof getBoard>, jackpot: boolean): void {
   const w = g.w * k;
   const d = g.d * k;
@@ -439,7 +739,13 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
     fitText(ctx, name, -d * 0.1 + band * 0.25, w - pad * 2, k * 0.17, 800, 3);
     // small district name for color-independent reading
     fitText(ctx, (TEXTS[l].districts[def.district!] ?? '').toUpperCase(), -d / 2 + band / 2, w - pad, k * 0.085, 800, 1, 'rgba(255,255,255,0.92)');
-    fitText(ctx, money(def.price!, l), d * 0.36, w - pad * 2, k * 0.16, 800, 1);
+    fitText(ctx, money(def.price!, l), d * 0.36, w - pad * 2, k * (dist.tag ? 0.14 : 0.16), 800, 1);
+    if (dist.tag) {
+      ctx.save();
+      ctx.translate(0, d * 0.2);
+      tagBadge(ctx, dist.tag, k * 0.2);
+      ctx.restore();
+    }
   } else if (def.kind === 'card') {
     const deck = def.deck!;
     ctx.fillStyle = deck === 'news' ? '#dfe8f3' : '#e3efd8';
@@ -455,13 +761,17 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
     ctx.textBaseline = 'middle';
     ctx.fillText('?', 0, d * 0.36);
   } else {
+    if (def.kind === 'special') {
+      ctx.fillStyle = { wheel: '#fbe3c8', storm: '#dde9f3', exchange: '#e4dcf1' }[def.special!] ?? PAPER;
+      ctx.fillRect(-w / 2 + 2, -d / 2 + 2, w - 4, d - 4);
+    }
     fitText(ctx, name, -d * 0.3, w - pad * 2, k * 0.15, 800, 2);
     ctx.save();
     ctx.translate(0, d * 0.04);
     ICONS[def.id]?.(ctx, w * 0.6);
     ctx.restore();
-    const bottom = def.kind === 'tax' ? t('payShort', { amount: money(def.tax!, l) }, l) : money(def.price!, l);
-    fitText(ctx, bottom, d * 0.37, w - pad, k * (def.kind === 'tax' ? 0.11 : 0.16), 800, 1);
+    const bottom = def.kind === 'tax' ? t('payShort', { amount: money(def.tax!, l) }, l) : def.kind === 'special' ? t(`specialShort_${def.special!}`, undefined, l) : money(def.price!, l);
+    fitText(ctx, bottom, d * 0.37, w - pad, k * (def.kind === 'tax' || def.kind === 'special' ? 0.11 : 0.16), 800, 1);
   }
   ctx.restore();
 }
@@ -569,21 +879,93 @@ export function drawRing(canvas: HTMLCanvasElement, L: PrintLayout, boardId: Boa
   }
 }
 
-/** The middle of the board: city map, logo banner and the places for the two decks. */
-export function drawCenter(canvas: HTMLCanvasElement, L: PrintLayout, l: Lang): void {
+/** Colours of each board's middle: the ground, the logo banner. */
+const THEME: Record<BoardId, { ground: string; banner: string }> = {
+  compact: { ground: MAP, banner: '#2e6b4a' },
+  big: { ground: MAP, banner: '#2e6b4a' },
+  seaside: { ground: '#f1e3bb', banner: '#1f7f95' },
+  ski: { ground: '#eef3f7', banner: '#a2342c' },
+  tech: { ground: '#dde3ec', banner: '#4b2e83' },
+};
+
+/** The middle of the board: a map of the place, logo banner and the places for the two decks. */
+export function drawCenter(canvas: HTMLCanvasElement, L: PrintLayout, l: Lang, boardId: BoardId = 'big'): void {
   const k = L.kc;
   const px = L.S * k;
   const inner = L.C * k;
   const innerW = px - inner * 2;
   const half = L.S / 2;
+  const theme = THEME[boardId] ?? THEME.big;
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(1, 0, 0, 1, -inner, -inner);
-  ctx.fillStyle = MAP;
+  ctx.fillStyle = theme.ground;
   ctx.fillRect(0, 0, px, px);
   ctx.save();
   ctx.beginPath();
   ctx.rect(inner, inner, innerW, innerW);
   ctx.clip();
+  if (boardId === 'seaside') drawBay(ctx, px, inner, innerW, k);
+  else if (boardId === 'ski') drawMountains(ctx, px, inner, innerW, k);
+  else if (boardId === 'tech') drawCircuits(ctx, px, inner, innerW, k);
+  else drawCity(ctx, px, inner, innerW, k);
+  ctx.restore();
+  // logo banner across the middle (diagonal)
+  ctx.save();
+  ctx.translate(px / 2, px / 2);
+  ctx.rotate(-Math.PI / 4);
+  const bw = innerW * 0.92;
+  const bh = k * 1.0;
+  ctx.fillStyle = 'rgba(0,0,0,0.12)';
+  roundRect(ctx, -bw / 2 + k * 0.05, -bh / 2 + k * 0.07, bw, bh, k * 0.2);
+  ctx.fill();
+  ctx.fillStyle = theme.banner;
+  roundRect(ctx, -bw / 2, -bh / 2, bw, bh, k * 0.2);
+  ctx.fill();
+  ctx.strokeStyle = '#f3e3b0';
+  ctx.lineWidth = k * 0.04;
+  roundRect(ctx, -bw / 2 + k * 0.08, -bh / 2 + k * 0.08, bw - k * 0.16, bh - k * 0.16, k * 0.14);
+  ctx.stroke();
+  ctx.fillStyle = '#f7ecd0';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `900 ${k * 0.62}px ${FONT}`;
+  const logo = t('boardLogo', undefined, l);
+  ctx.save();
+  const lw = ctx.measureText(logo).width;
+  if (lw > bw * 0.86) ctx.scale((bw * 0.86) / lw, 1);
+  ctx.fillText(logo, 0, -k * 0.04);
+  ctx.restore();
+  ctx.font = `800 ${k * 0.16}px ${FONT}`;
+  ctx.fillStyle = '#f3e3b0';
+  const sub = boardId === 'seaside' || boardId === 'ski' || boardId === 'tech' ? t(`boardSub_${boardId}`, undefined, l) : t('boardSub', undefined, l);
+  ctx.fillStyle = boardId === 'ski' || boardId === 'tech' ? theme.banner : '#f3e3b0';
+  ctx.fillText(sub, 0, bh / 2 + k * 0.22);
+  ctx.restore();
+  // deck spots
+  for (const spot of deckSpots(L.S, L.C)) {
+    ctx.save();
+    ctx.translate((spot.x + half) * k, (spot.z + half) * k);
+    ctx.rotate(-spot.rot);
+    const w = spot.w * k * 1.12;
+    const h = spot.h * k * 1.12;
+    ctx.setLineDash([k * 0.08, k * 0.06]);
+    ctx.strokeStyle = spot.deck === 'news' ? '#3d6fb6' : '#2e7a3e';
+    ctx.lineWidth = k * 0.025;
+    roundRect(ctx, -w / 2, -h / 2, w, h, k * 0.08);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `800 ${k * 0.13}px ${FONT}`;
+    ctx.fillStyle = spot.deck === 'news' ? '#3d6fb6' : '#2e7a3e';
+    ctx.textAlign = 'center';
+    ctx.fillText(TEXTS[l].decks[spot.deck].toUpperCase(), 0, h / 2 + k * 0.16);
+    ctx.restore();
+  }
+}
+
+type Painter = (ctx: CanvasRenderingContext2D, px: number, inner: number, innerW: number, k: number) => void;
+
+/** The city: streets, a river and parks (the original boards). */
+const drawCity: Painter = (ctx, px, inner, innerW, k) => {
   ctx.strokeStyle = 'rgba(255,255,255,0.75)';
   ctx.lineWidth = k * 0.09;
   const step = innerW / 7;
@@ -613,57 +995,188 @@ export function drawCenter(canvas: HTMLCanvasElement, L: PrintLayout, l: Lang): 
     ctx.ellipse(px * x, px * y, px * r * 1.3, px * r, 0.4, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
-  // logo banner across the middle (diagonal)
-  ctx.save();
-  ctx.translate(px / 2, px / 2);
-  ctx.rotate(-Math.PI / 4);
-  const bw = innerW * 0.92;
-  const bh = k * 1.0;
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  roundRect(ctx, -bw / 2 + k * 0.05, -bh / 2 + k * 0.07, bw, bh, k * 0.2);
-  ctx.fill();
-  ctx.fillStyle = '#2e6b4a';
-  roundRect(ctx, -bw / 2, -bh / 2, bw, bh, k * 0.2);
-  ctx.fill();
-  ctx.strokeStyle = '#f3e3b0';
-  ctx.lineWidth = k * 0.04;
-  roundRect(ctx, -bw / 2 + k * 0.08, -bh / 2 + k * 0.08, bw - k * 0.16, bh - k * 0.16, k * 0.14);
-  ctx.stroke();
-  ctx.fillStyle = '#f7ecd0';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `900 ${k * 0.62}px ${FONT}`;
-  const logo = t('boardLogo', undefined, l);
-  ctx.save();
-  const lw = ctx.measureText(logo).width;
-  if (lw > bw * 0.86) ctx.scale((bw * 0.86) / lw, 1);
-  ctx.fillText(logo, 0, -k * 0.04);
-  ctx.restore();
-  ctx.font = `800 ${k * 0.16}px ${FONT}`;
-  ctx.fillStyle = '#f3e3b0';
-  ctx.fillText(t('boardSub', undefined, l), 0, bh / 2 + k * 0.22);
-  ctx.restore();
-  // deck spots
-  for (const spot of deckSpots(L.S, L.C)) {
-    ctx.save();
-    ctx.translate((spot.x + half) * k, (spot.z + half) * k);
-    ctx.rotate(-spot.rot);
-    const w = spot.w * k * 1.12;
-    const h = spot.h * k * 1.12;
-    ctx.setLineDash([k * 0.08, k * 0.06]);
-    ctx.strokeStyle = spot.deck === 'news' ? '#3d6fb6' : '#2e7a3e';
-    ctx.lineWidth = k * 0.025;
-    roundRect(ctx, -w / 2, -h / 2, w, h, k * 0.08);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.font = `800 ${k * 0.13}px ${FONT}`;
-    ctx.fillStyle = spot.deck === 'news' ? '#3d6fb6' : '#2e7a3e';
-    ctx.textAlign = 'center';
-    ctx.fillText(TEXTS[l].decks[spot.deck].toUpperCase(), 0, h / 2 + k * 0.16);
-    ctx.restore();
+};
+
+/** Sunny Bay: sand, the sea with waves, a pier, palms and beach umbrellas. */
+const drawBay: Painter = (ctx, px, inner, innerW, k) => {
+  // the sea fills the far corner, with a wavy shore
+  ctx.fillStyle = '#8cc6df';
+  ctx.beginPath();
+  ctx.moveTo(px - inner, inner);
+  ctx.lineTo(inner, inner);
+  ctx.lineTo(inner, inner + innerW * 0.38);
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    const x = inner + innerW * t;
+    const y = inner + innerW * (0.38 - 0.3 * t) + Math.sin(t * Math.PI * 5) * k * 0.12;
+    ctx.lineTo(x, y);
   }
-}
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = k * 0.05;
+  for (const [x, y] of [
+    [0.25, 0.12],
+    [0.55, 0.08],
+    [0.18, 0.26],
+    [0.75, 0.05],
+  ]) {
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) ctx.arc(inner + innerW * x + i * k * 0.3, inner + innerW * y, k * 0.15, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  }
+  // pier
+  ctx.fillStyle = '#b48a5a';
+  ctx.save();
+  ctx.translate(inner + innerW * 0.62, inner + innerW * 0.2);
+  ctx.rotate(-0.8);
+  ctx.fillRect(-k * 0.12, -innerW * 0.22, k * 0.24, innerW * 0.26);
+  ctx.restore();
+  // palms and umbrellas on the sand
+  for (const [x, y] of [
+    [0.12, 0.6],
+    [0.82, 0.48],
+    [0.6, 0.88],
+  ]) {
+    const cx = inner + innerW * x;
+    const cy = inner + innerW * y;
+    ctx.fillStyle = '#7a5434';
+    ctx.fillRect(cx - k * 0.04, cy - k * 0.1, k * 0.08, k * 0.4);
+    ctx.fillStyle = '#4c9a52';
+    for (let a = 0; a < 5; a++) {
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a * 1.25) * k * 0.18, cy - k * 0.12 + Math.sin(a * 1.25) * k * 0.1, k * 0.2, k * 0.07, a * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const cols = ['#d64b3f', '#f2c94c', '#3f7fb5'];
+  for (const [i, [x, y]] of [
+    [0.3, 0.72],
+    [0.88, 0.75],
+    [0.45, 0.55],
+  ].entries()) {
+    const cx = inner + innerW * x;
+    const cy = inner + innerW * y;
+    for (let a = 0; a < 6; a++) {
+      ctx.fillStyle = a % 2 ? '#fbf7ec' : cols[i];
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, k * 0.26, (a / 6) * Math.PI * 2, ((a + 1) / 6) * Math.PI * 2);
+      ctx.fill();
+    }
+  }
+};
+
+/** Snowpeak: snowy mountains, pine trees and ski tracks. */
+const drawMountains: Painter = (ctx, px, inner, innerW, k) => {
+  const peak = (x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = '#9fb3c8';
+    ctx.beginPath();
+    ctx.moveTo(x - w / 2, y);
+    ctx.lineTo(x, y - h);
+    ctx.lineTo(x + w / 2, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#fbfdff';
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.16, y - h * 0.68);
+    ctx.lineTo(x, y - h);
+    ctx.lineTo(x + w * 0.16, y - h * 0.68);
+    ctx.lineTo(x + w * 0.06, y - h * 0.62);
+    ctx.lineTo(x - w * 0.04, y - h * 0.7);
+    ctx.closePath();
+    ctx.fill();
+  };
+  peak(inner + innerW * 0.22, inner + innerW * 0.42, innerW * 0.42, innerW * 0.34);
+  peak(inner + innerW * 0.55, inner + innerW * 0.36, innerW * 0.5, innerW * 0.32);
+  peak(inner + innerW * 0.85, inner + innerW * 0.46, innerW * 0.4, innerW * 0.3);
+  // ski tracks
+  ctx.strokeStyle = 'rgba(80,110,140,0.35)';
+  ctx.lineWidth = k * 0.04;
+  ctx.setLineDash([k * 0.12, k * 0.1]);
+  for (const x0 of [0.3, 0.62]) {
+    ctx.beginPath();
+    ctx.moveTo(inner + innerW * x0, inner + innerW * 0.3);
+    ctx.bezierCurveTo(inner + innerW * (x0 - 0.1), inner + innerW * 0.55, inner + innerW * (x0 + 0.12), inner + innerW * 0.7, inner + innerW * (x0 - 0.04), inner + innerW * 0.95);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // pines
+  for (const [x, y, sc] of [
+    [0.1, 0.62, 1],
+    [0.16, 0.7, 0.8],
+    [0.78, 0.66, 1.1],
+    [0.86, 0.74, 0.8],
+    [0.46, 0.84, 0.9],
+    [0.52, 0.9, 0.7],
+    [0.92, 0.9, 1],
+  ]) {
+    const cx = inner + innerW * x;
+    const cy = inner + innerW * y;
+    ctx.fillStyle = '#2f6b47';
+    for (let i = 0; i < 3; i++) {
+      const w = k * 0.34 * sc * (1 - i * 0.22);
+      const yy = cy - i * k * 0.16 * sc;
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, yy);
+      ctx.lineTo(cx, yy - k * 0.3 * sc);
+      ctx.lineTo(cx + w / 2, yy);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#6b4a2a';
+    ctx.fillRect(cx - k * 0.03, cy, k * 0.06, k * 0.08 * sc);
+  }
+};
+
+/** Byte City: circuit lines between chips. */
+const drawCircuits: Painter = (ctx, px, inner, innerW, k) => {
+  ctx.strokeStyle = '#a7b8d6';
+  ctx.lineWidth = k * 0.05;
+  ctx.fillStyle = '#a7b8d6';
+  const step = innerW / 9;
+  for (let i = 1; i < 9; i++) {
+    const x = inner + i * step;
+    const bend = ((i * 37) % 5) / 5;
+    ctx.beginPath();
+    ctx.moveTo(x, inner);
+    ctx.lineTo(x, inner + innerW * (0.2 + bend * 0.4));
+    ctx.lineTo(x + step * 0.5, inner + innerW * (0.2 + bend * 0.4) + step * 0.5);
+    ctx.lineTo(x + step * 0.5, px - inner);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + step * 0.5, inner + innerW * (0.2 + bend * 0.4) + step * 0.5, k * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const [x, y, w] of [
+    [0.25, 0.3, 0.14],
+    [0.7, 0.62, 0.16],
+    [0.36, 0.78, 0.1],
+    [0.78, 0.22, 0.1],
+  ]) {
+    const cx = inner + innerW * x;
+    const cy = inner + innerW * y;
+    const ww = innerW * w;
+    ctx.fillStyle = '#4b5563';
+    roundRect(ctx, cx - ww / 2, cy - ww / 2, ww, ww, k * 0.06);
+    ctx.fill();
+    ctx.strokeStyle = '#4b5563';
+    ctx.lineWidth = k * 0.035;
+    for (let i = 0; i < 4; i++) {
+      const o = -ww / 2 + (i + 0.5) * (ww / 4);
+      ctx.beginPath();
+      ctx.moveTo(cx + o, cy - ww / 2 - k * 0.1);
+      ctx.lineTo(cx + o, cy + ww / 2 + k * 0.1);
+      ctx.moveTo(cx - ww / 2 - k * 0.1, cy + o);
+      ctx.lineTo(cx + ww / 2 + k * 0.1, cy + o);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#7fd18b';
+    ctx.fillRect(cx - ww * 0.3, cy - ww * 0.3, ww * 0.6, ww * 0.6);
+    ctx.strokeStyle = '#a7b8d6';
+    ctx.lineWidth = k * 0.05;
+  }
+};
 
 export interface DeckSpot {
   deck: 'news' | 'luck';

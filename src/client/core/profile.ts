@@ -2,7 +2,8 @@
 // the achievements already sent and the seat tokens of online rooms. Toki syncs localStorage
 // to the player's account, so this stays small and survives old or broken data.
 import type { BoardId, BotLevel, ColorId, EndMode, PieceId, Speed, StartMoney } from '../../engine/types';
-import { COLORS, PIECES } from '../../engine/types';
+import { BOARD_IDS, COLORS, PIECES } from '../../engine/types';
+import { DICE_LOOKS, TABLE_LOOKS, type DiceLook, type TableLook } from '../../host/protocol';
 
 export const PROFILE_KEY = 'bankroll.profile';
 
@@ -21,6 +22,14 @@ export interface LifeStats {
   bestHard: number;
   /** Fewest rounds to win a last-one-standing game that counts (0 = none yet). */
   fastestWin: number;
+  /** Quick games finished / won (any opponents). */
+  quickGames: number;
+  quickWins: number;
+  /** Quick games won that count for the high scores. */
+  quickScored: number;
+  /** Boards with at least one finished game / one win. */
+  boardsPlayed: BoardId[];
+  boardsWon: BoardId[];
 }
 
 /** Last choices on the "play vs computers" screen. */
@@ -34,6 +43,8 @@ export interface SetupPrefs {
   auctions: boolean;
   jackpot: boolean;
   turnTimer: number;
+  /** Quick game (12 rounds) instead of the ending above. */
+  quick: boolean;
 }
 
 export interface Profile {
@@ -53,10 +64,19 @@ export interface Profile {
   /** Device token for local games. */
   localToken: string;
   setup: SetupPrefs;
+  /** Dice and table looks (unlocked by playing, see looks.ts). */
+  dice: DiceLook;
+  table: TableLook;
+  /** Tips of the guided first games already shown. */
+  tips: string[];
+  /** Show tips while playing. */
+  showTips: boolean;
+  /** Looks and pieces the player was already told about (so "new!" shows once). */
+  seen: string[];
 }
 
 export const DEFAULT_SETUP: SetupPrefs = {
-  board: 'big',
+  board: 'compact',
   levels: ['normal', 'normal', 'normal'],
   endMode: 'lastStanding',
   rounds: 20,
@@ -64,6 +84,7 @@ export const DEFAULT_SETUP: SetupPrefs = {
   auctions: true,
   jackpot: false,
   turnTimer: 0,
+  quick: true,
 };
 
 export function randomToken(): string {
@@ -72,6 +93,10 @@ export function randomToken(): string {
   let s = '';
   for (const x of a) s += (x || Math.floor(Math.random() * 256)).toString(16).padStart(2, '0');
   return s;
+}
+
+export function emptyStats(): LifeStats {
+  return { games: 0, wins: 0, scoredWins: 0, bestFortune: 0, bestHard: 0, fastestWin: 0, quickGames: 0, quickWins: 0, quickScored: 0, boardsPlayed: [], boardsWon: [] };
 }
 
 export function defaultProfile(): Profile {
@@ -83,16 +108,23 @@ export function defaultProfile(): Profile {
     lang: null,
     sound: true,
     speed: 'normal',
-    stats: { games: 0, wins: 0, scoredWins: 0, bestFortune: 0, bestHard: 0, fastestWin: 0 },
+    stats: emptyStats(),
     sent: [],
     tokens: {},
     localToken: randomToken(),
     setup: { ...DEFAULT_SETUP, levels: [...DEFAULT_SETUP.levels] },
+    dice: 'ivory',
+    table: 'oak',
+    tips: [],
+    showTips: true,
+    seen: [],
   };
 }
 
 const num = (x: unknown, d: number, min = 0, max = 1e9) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(max, Math.floor(x))) : d);
 const pick = <T extends string>(x: unknown, list: readonly T[], d: T): T => (list.includes(x as T) ? (x as T) : d);
+const boardList = (x: unknown): BoardId[] => (Array.isArray(x) ? BOARD_IDS.filter((b) => x.includes(b)) : []);
+const idList = (x: unknown, max: number): string[] => (Array.isArray(x) ? (x.filter((y) => typeof y === 'string' && y.length <= 32) as string[]).slice(0, max) : []);
 
 /** Parse stored JSON into a valid profile; anything broken falls back to defaults field by field. */
 export function parseProfile(raw: string | null): Profile {
@@ -128,12 +160,18 @@ export function parseProfile(raw: string | null): Profile {
       bestFortune: num(st.bestFortune, 0),
       bestHard: num(st.bestHard, 0),
       fastestWin: num(st.fastestWin, 0),
+      quickGames: num(st.quickGames, 0),
+      quickWins: num(st.quickWins, 0),
+      quickScored: num(st.quickScored, 0),
+      boardsPlayed: boardList(st.boardsPlayed),
+      boardsWon: boardList(st.boardsWon),
     },
     sent: Array.isArray(o.sent) ? (o.sent.filter((x) => typeof x === 'string' && x.length <= 32) as string[]).slice(0, 64) : [],
     tokens,
     localToken: typeof o.localToken === 'string' && /^[a-f0-9]{8,64}$/.test(o.localToken) ? o.localToken : d.localToken,
     setup: {
-      board: pick(su.board, ['compact', 'big'] as const, DEFAULT_SETUP.board),
+      // players from before the quick game keep their board and ending; new players start quick
+      board: pick(su.board, BOARD_IDS, o.setup ? 'big' : DEFAULT_SETUP.board),
       levels:
         Array.isArray(su.levels) && su.levels.length >= 1 && su.levels.length <= 7
           ? su.levels.map((x) => pick(x, ['easy', 'normal', 'hard'] as const, 'normal'))
@@ -144,7 +182,13 @@ export function parseProfile(raw: string | null): Profile {
       auctions: typeof su.auctions === 'boolean' ? su.auctions : DEFAULT_SETUP.auctions,
       jackpot: typeof su.jackpot === 'boolean' ? su.jackpot : DEFAULT_SETUP.jackpot,
       turnTimer: [0, 30, 60, 90].includes(su.turnTimer as number) ? (su.turnTimer as number) : 0,
+      quick: typeof su.quick === 'boolean' ? su.quick : !o.setup,
     },
+    dice: pick(o.dice, DICE_LOOKS, 'ivory'),
+    table: pick(o.table, TABLE_LOOKS, 'oak'),
+    tips: idList(o.tips, 40),
+    showTips: typeof o.showTips === 'boolean' ? o.showTips : true,
+    seen: idList(o.seen, 40),
   };
 }
 

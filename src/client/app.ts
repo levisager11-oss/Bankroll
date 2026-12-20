@@ -5,7 +5,7 @@ import { lang as langStore, browserLang } from './i18n/index';
 import { setMuted } from './audio/sfx';
 import type { BoardScene } from './three/scene';
 
-export type Screen = 'title' | 'setup' | 'online' | 'lobby' | 'game' | 'howto' | 'settings';
+export type Screen = 'title' | 'setup' | 'online' | 'lobby' | 'game' | 'howto' | 'settings' | 'collection';
 
 export type Modal =
   | { k: 'deed'; field: number }
@@ -27,7 +27,8 @@ export const ui = new Store<UiState>({ screen: 'title', back: 'title', modal: nu
 
 export function go(screen: Screen): void {
   const cur = ui.value;
-  const back = screen === 'howto' || screen === 'settings' ? (cur.screen === 'howto' || cur.screen === 'settings' ? cur.back : cur.screen) : cur.back;
+  const side = (x: Screen) => x === 'howto' || x === 'settings' || x === 'collection';
+  const back = side(screen) ? (side(cur.screen) ? cur.back : cur.screen) : cur.back;
   ui.set({ screen, back, modal: null });
 }
 

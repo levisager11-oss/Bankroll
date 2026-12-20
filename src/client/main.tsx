@@ -4,6 +4,7 @@ import './ui/styles.css';
 import { applyProfile, go, profile, setProfile, stage, stageReady, ui } from './app';
 import { unlockAudio } from './audio/sfx';
 import { toki, tokiCall } from './core/toki';
+import { usableDice, usableTable } from './core/looks';
 import { current } from './game/session';
 import { lang } from './i18n/index';
 import { BoardScene } from './three/scene';
@@ -35,7 +36,9 @@ const stageEl = document.getElementById('stage')!;
 try {
   const sc = new BoardScene(stageEl);
   stage.scene = sc;
-  sc.setBoard('big', lang.value, false);
+  sc.setBoard(profile.value.setup.board, lang.value, false);
+  sc.setTableLook(usableTable(profile.value.table, profile.value.stats));
+  sc.setDiceLook(usableDice(profile.value.dice, profile.value.stats));
   sc.focusOverview(null, true);
   sc.rig.idleSpin = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   stageReady.set(true);

@@ -238,3 +238,29 @@ describe('local host', () => {
     expect(upd.events[0].t).toBe('tradeAccepted'); // free money
   });
 });
+
+describe('seat looks (2.0)', () => {
+  it('dice and table looks travel with the seat; unknown ones are ignored', () => {
+    let r = createRoom(1);
+    r = roomStep(r, { type: 'join', token: 'aaaa', name: 'Ann', dice: 'gold', table: 'walnut' }, 0).room;
+    r = roomStep(r, { type: 'join', token: 'bbbb', name: 'Bo', dice: 'diamond' as never, table: 'oak' }, 0).room;
+    expect(r.seats.map((s) => [s.dice, s.table])).toEqual([
+      ['gold', 'walnut'],
+      [undefined, 'oak'],
+    ]);
+    const res = roomStep(r, { type: 'message', seatId: 's2', msg: { type: 'setSeat', dice: 'neon' } }, 0);
+    const lobby = res.out.find((o) => o.msg.type === 'lobby')!.msg as Extract<HostMessage, { type: 'lobby' }>;
+    expect(lobby.seats[1].dice).toBe('neon');
+    expect(JSON.stringify(lobby)).not.toContain('bbbb');
+  });
+
+  it('a quick game set by the host starts with its rounds and money; theme boards start too', () => {
+    let r = createRoom(2);
+    r = roomStep(r, { type: 'join', token: 'aaaa', name: 'Ann' }, 0).room;
+    r = roomStep(r, { type: 'message', seatId: 's1', msg: { type: 'setConfig', config: { quick: true, board: 'ski' } } }, 0).room;
+    r = roomStep(r, { type: 'message', seatId: 's1', msg: { type: 'addBot', level: 'normal' } }, 0).room;
+    r = roomStep(r, { type: 'message', seatId: 's1', msg: { type: 'start' } }, 0).room;
+    expect(r.game?.config).toMatchObject({ quick: true, board: 'ski', endMode: 'rounds', rounds: 12, startMoney: 'high' });
+    expect(r.game?.players[0].cash).toBe(1850);
+  });
+});

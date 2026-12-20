@@ -10,7 +10,7 @@ import { pendingOf } from '../engine/rules';
 import type { Action, BotLevel, GameConfig, GameEvent, GameState, PlayerSetup } from '../engine/types';
 import { COLORS, PIECES } from '../engine/types';
 import { viewFor } from '../engine/view';
-import { TIMINGS, type ClientMessage, type HostMessage, type SeatInfo, type TimerKind } from './protocol';
+import { DICE_LOOKS, TABLE_LOOKS, TIMINGS, type ClientMessage, type HostMessage, type SeatInfo, type TimerKind } from './protocol';
 
 export const MAX_SEATS = 8;
 
@@ -46,7 +46,7 @@ export interface RoomState {
 }
 
 export type RoomInput =
-  | { type: 'join'; token: string; name: string; piece?: SeatInfo['piece']; color?: SeatInfo['color'] }
+  | { type: 'join'; token: string; name: string; piece?: SeatInfo['piece']; color?: SeatInfo['color']; dice?: SeatInfo['dice']; table?: SeatInfo['table'] }
   | { type: 'message'; seatId: string; msg: ClientMessage }
   | { type: 'disconnect'; seatId: string }
   | { type: 'tick' };
@@ -198,6 +198,12 @@ function uniqueName(r: RoomState, name: string, selfId?: string): string {
   }
 }
 
+/** Copy valid dice and table looks onto a seat (anything else is ignored). */
+function setLooks(s: RoomSeat, dice: unknown, table: unknown): void {
+  if (DICE_LOOKS.includes(dice as never)) s.dice = dice as SeatInfo['dice'];
+  if (TABLE_LOOKS.includes(table as never)) s.table = table as SeatInfo['table'];
+}
+
 function botName(r: RoomState): string {
   const used = new Set(r.seats.map((s) => s.name));
   for (let i = 1; ; i++) if (!used.has(`Computer ${i}`)) return `Computer ${i}`;
@@ -242,6 +248,7 @@ function join(ctx: Ctx, input: Extract<RoomInput, { type: 'join' }>): string | u
     delete s.left;
     r.missed[s.id] = 0;
   }
+  setLooks(s, input.dice, input.table);
   fixHost(r);
   send(ctx, s.id, { type: 'welcome', seatId: s.id });
   lobby(ctx);
@@ -284,6 +291,7 @@ function onMessage(ctx: Ctx, seatId: string, msg: ClientMessage): void {
         if (r.seats.some((x) => x.color === msg.color) || !COLORS.includes(msg.color)) return deny('color-taken');
         s.color = msg.color;
       }
+      setLooks(s, msg.dice, msg.table);
       return lobby(ctx);
     case 'addBot': {
       if (!isHost || !inLobby) return deny('not-allowed');

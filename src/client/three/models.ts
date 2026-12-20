@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { PieceId } from '../../engine/types';
+import type { DiceLook } from '../../host/protocol';
 import { mergeGroup } from './batch';
 import { canvasTexture, materials } from './materials';
 import { FONT } from './boardPrint';
@@ -377,7 +378,107 @@ function van(paint: THREE.Material): THREE.Group {
   return g;
 }
 
-const BUILDERS: Record<PieceId, (paint: THREE.Material) => THREE.Group> = { taxi, foodtruck, scooter, tram, crane, helicopter, bus, van };
+// ---------- unlockable pieces ----------
+
+function sailboat(paint: THREE.Material): THREE.Group {
+  const M = materials();
+  const g = new THREE.Group();
+  // hull: a long rounded box with a pointed bow, on a little wooden stand (it drives on land too)
+  g.add(mesh(rbox(0.46, 0.09, 0.2, 0.04), paint, -0.02, 0.1, 0));
+  const bow = mesh(cyl(0.0, 0.1, 0.16, 4), paint, 0.25, 0.1, 0);
+  bow.rotation.z = -Math.PI / 2;
+  bow.rotation.x = Math.PI / 4;
+  bow.scale.set(1, 1, 0.9);
+  g.add(bow);
+  g.add(mesh(rbox(0.38, 0.02, 0.17, 0.008), M.woodLight, -0.03, 0.15, 0));
+  g.add(mesh(rbox(0.1, 0.06, 0.12, 0.02), M.cream, -0.12, 0.18, 0));
+  // mast, boom and two sails
+  g.add(mesh(cyl(0.012, 0.014, 0.42, 10), M.woodDark, 0.04, 0.36, 0));
+  const boom = mesh(cyl(0.009, 0.009, 0.24, 8), M.woodDark, -0.07, 0.19, 0);
+  boom.rotation.z = Math.PI / 2;
+  g.add(boom);
+  const main = mesh(rbox(0.2, 0.3, 0.008, 0.004), M.cream, -0.06, 0.34, 0);
+  main.scale.set(1, 1, 1);
+  g.add(main);
+  const jib = mesh(rbox(0.13, 0.22, 0.008, 0.004), paint, 0.12, 0.3, 0);
+  jib.rotation.z = -0.25;
+  g.add(jib);
+  g.add(mesh(rbox(0.06, 0.03, 0.008, 0.004), M.towerPaint, 0.06, 0.58, 0));
+  // stand
+  for (const x of [-0.14, 0.12]) g.add(mesh(rbox(0.03, 0.06, 0.16, 0.01), M.woodMid, x, 0.03, 0));
+  return g;
+}
+
+function snowmobile(paint: THREE.Material): THREE.Group {
+  const M = materials();
+  const g = new THREE.Group();
+  // body and nose cowl
+  g.add(mesh(rbox(0.36, 0.1, 0.22, 0.04), paint, -0.02, 0.12, 0));
+  const nose = mesh(rbox(0.16, 0.08, 0.2, 0.035), paint, 0.17, 0.1, 0);
+  nose.rotation.z = -0.25;
+  g.add(nose);
+  // windshield, seat, handlebar
+  const ws = mesh(rbox(0.015, 0.09, 0.16, 0.006), M.glass, 0.1, 0.21, 0);
+  ws.rotation.z = -0.5;
+  g.add(ws);
+  g.add(mesh(rbox(0.2, 0.05, 0.14, 0.02), M.tire, -0.08, 0.19, 0));
+  g.add(mesh(rbox(0.02, 0.02, 0.2, 0.006), M.metal, 0.06, 0.22, 0));
+  // track at the back
+  g.add(mesh(rbox(0.26, 0.07, 0.16, 0.03), M.tire, -0.07, 0.045, 0));
+  // two skis in front
+  for (const z of [-0.09, 0.09]) {
+    g.add(mesh(rbox(0.26, 0.015, 0.035, 0.007), M.metal, 0.15, 0.012, z));
+    const tip = mesh(rbox(0.05, 0.015, 0.035, 0.007), M.metal, 0.29, 0.03, z);
+    tip.rotation.z = 0.6;
+    g.add(tip);
+    g.add(mesh(rbox(0.02, 0.08, 0.02, 0.006), M.woodDark, 0.15, 0.05, z));
+  }
+  g.add(lights(0.24, 0.11, 0.06));
+  return g;
+}
+
+function robot(paint: THREE.Material): THREE.Group {
+  const M = materials();
+  const g = new THREE.Group();
+  // a little delivery robot: box body on six wheels, a lid, a flag on a pole
+  g.add(mesh(rbox(0.36, 0.18, 0.24, 0.05), paint, 0, 0.17, 0));
+  g.add(mesh(rbox(0.3, 0.03, 0.2, 0.015), M.cream, -0.01, 0.275, 0));
+  // face with two eyes
+  g.add(mesh(rbox(0.02, 0.08, 0.17, 0.01), M.glass, 0.18, 0.19, 0));
+  for (const z of [-0.04, 0.04]) {
+    const eye = mesh(sphere(0.016, 10), M.lamp, 0.192, 0.2, z);
+    g.add(eye);
+  }
+  g.add(wheels(0.05, 0.04, [0.12, 0, -0.12], 0.13));
+  // flag pole at the back
+  g.add(mesh(cyl(0.006, 0.006, 0.34, 8), M.metal, -0.15, 0.43, 0.08));
+  const flag = mesh(rbox(0.08, 0.05, 0.006, 0.003), M.towerPaint, -0.11, 0.58, 0.08);
+  flag.userData.spin = undefined;
+  g.add(flag);
+  return g;
+}
+
+function limo(paint: THREE.Material): THREE.Group {
+  const M = materials();
+  const g = new THREE.Group();
+  // a long stretch car with a gold trim line
+  g.add(mesh(rbox(0.72, 0.11, 0.26, 0.045), paint, 0, 0.11, 0));
+  g.add(mesh(rbox(0.46, 0.1, 0.24, 0.04), paint, -0.04, 0.21, 0));
+  g.add(windowBand(0.42, 0.06, 0.245, -0.04, 0.215));
+  for (const x of [-0.18, 0.04]) g.add(mesh(rbox(0.015, 0.065, 0.25, 0.004), paint, x, 0.215, 0));
+  g.add(mesh(rbox(0.725, 0.015, 0.265, 0.006), M.sign, 0, 0.14, 0));
+  const ws = mesh(rbox(0.02, 0.09, 0.2, 0.006), M.glass, 0.2, 0.2, 0);
+  ws.rotation.z = -0.6;
+  g.add(ws);
+  // hood ornament
+  g.add(mesh(sphere(0.018, 10), M.sign, 0.34, 0.18, 0));
+  g.add(lights(0.36, 0.11, 0.09));
+  g.add(lights(-0.36, 0.12, 0.09, false));
+  g.add(wheels(0.06, 0.045, [0.24, -0.24], 0.12));
+  return g;
+}
+
+const BUILDERS: Record<PieceId, (paint: THREE.Material) => THREE.Group> = { taxi, foodtruck, scooter, tram, crane, helicopter, bus, van, sailboat, snowmobile, robot, limo };
 
 /** A vehicle painted in `color`, wrapped so the outer group can be moved and turned freely. */
 export function makePiece(piece: PieceId, color: string): THREE.Group {
@@ -451,13 +552,24 @@ const PIP_LAYOUT: Record<number, [number, number][]> = {
   6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]],
 };
 
-let diceMat: THREE.Material | null = null;
+const diceMats = new Map<string, THREE.Material>();
 /** Face order of BoxGeometry: +x, -x, +y, -y, +z, -z. Opposite faces add up to 7. */
 export const DIE_FACES = [2, 5, 1, 6, 3, 4];
 
+/** Dice looks: face colours (centre, edge), grain colour, pip colours (dark, mid, rim), shine. */
+const DICE_STYLE: Record<DiceLook, { face: [string, string]; grain: string; pip: [string, string, string]; rough: number; metal?: number }> = {
+  ivory: { face: ['#f2dcb4', '#dfc092'], grain: '#8a5a2e', pip: ['#120a05', '#3a2414', '#8a6040'], rough: 0.55 },
+  ruby: { face: ['#d8443a', '#a62a24'], grain: '#5a0f0c', pip: ['#ffffff', '#f4ead6', '#e2c9b0'], rough: 0.35 },
+  ocean: { face: ['#4d9bd6', '#2c6aa6'], grain: '#0f2f55', pip: ['#ffffff', '#eaf4fb', '#bcd7ee'], rough: 0.35 },
+  gold: { face: ['#f6d77a', '#c99a2e'], grain: '#7a5410', pip: ['#2a1a05', '#4a3010', '#8a6420'], rough: 0.3, metal: 0.45 },
+  neon: { face: ['#3a3f58', '#20233a'], grain: '#7cf3c8', pip: ['#7cf3c8', '#59e0b0', '#2aa07a'], rough: 0.4 },
+};
+
 /** One texture with the six faces (3 x 2 cells of 256 px), so a die is one draw call. */
-function dieMaterial(): THREE.Material {
-  if (diceMat) return diceMat;
+export function dieMaterial(look: DiceLook = 'ivory'): THREE.Material {
+  const st = DICE_STYLE[look] ?? DICE_STYLE.ivory;
+  const cached = diceMats.get(look);
+  if (cached) return cached;
   const c = document.createElement('canvas');
   c.width = 768;
   c.height = 512;
@@ -466,12 +578,12 @@ function dieMaterial(): THREE.Material {
     ctx.save();
     ctx.translate((f % 3) * 256, Math.floor(f / 3) * 256);
     const grad = ctx.createRadialGradient(128, 128, 20, 128, 128, 190);
-    grad.addColorStop(0, '#f2dcb4');
-    grad.addColorStop(1, '#dfc092');
+    grad.addColorStop(0, st.face[0]);
+    grad.addColorStop(1, st.face[1]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
     ctx.globalAlpha = 0.12;
-    ctx.strokeStyle = '#8a5a2e';
+    ctx.strokeStyle = st.grain;
     for (let i = 0; i < 14; i++) {
       ctx.lineWidth = 1 + (i % 3);
       ctx.beginPath();
@@ -484,9 +596,9 @@ function dieMaterial(): THREE.Material {
       const x = 128 + px * 62;
       const y = 128 + py * 62;
       const g2 = ctx.createRadialGradient(x - 5, y - 5, 2, x, y, 24);
-      g2.addColorStop(0, '#120a05');
-      g2.addColorStop(0.8, '#3a2414');
-      g2.addColorStop(1, '#8a6040');
+      g2.addColorStop(0, st.pip[0]);
+      g2.addColorStop(0.8, st.pip[1]);
+      g2.addColorStop(1, st.pip[2]);
       ctx.fillStyle = g2;
       ctx.beginPath();
       ctx.arc(x, y, v === 1 ? 30 : 23, 0, Math.PI * 2);
@@ -497,8 +609,9 @@ function dieMaterial(): THREE.Material {
   const tex = canvasTexture(c, 1);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = 8;
-  diceMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
-  return diceMat;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: st.rough, metalness: st.metal ?? 0 });
+  diceMats.set(look, mat);
+  return mat;
 }
 
 export const DIE_SIZE = 0.34;

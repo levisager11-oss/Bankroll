@@ -1,8 +1,10 @@
 // One game connection (local against computers, or an online room): talks to the GameHost,
 // keeps the lobby, plays updates through the event queue, saves, and reports to Toki.
 import { legalActions } from '../../engine/legal';
+import { boardOf, currentPlayer, ownedFields, ownsDistrict, playerById } from '../../engine/rules';
 import type { Action, BotLevel, GameConfig, GameEvent, GameView, LegalInfo, TradeOffer } from '../../engine/types';
-import type { ClientMessage, GameHost, HostMessage, SeatInfo, TimerKind } from '../../host/protocol';
+import { QUICK_ROUNDS } from '../../engine/types';
+import type { ClientMessage, DiceLook, GameHost, HostMessage, SeatInfo, TableLook, TimerKind } from '../../host/protocol';
 import { LocalHost } from '../../host/localHost';
 import type { NetStatus, OnlineHost } from '../../net/types';
 import { profile, reducedMotion, setProfile, showToast, stage } from '../app';
@@ -11,7 +13,8 @@ import { randomToken, withToken } from '../core/profile';
 import { ABSENT_AFTER, endOfGame, liveAchievements, type GameResult } from '../core/rewards';
 import { clearSave, loadSave, writeSave } from '../core/save';
 import { Store } from '../core/store';
-import { tokiCall } from '../core/toki';
+import { usableDice, usablePiece, usableTable } from '../core/looks';
+import { tokiCall, tokiEvent } from '../core/toki';
 import { describeEvent, t, type TextKey } from '../i18n/index';
 import { net } from '../net/index';
 import { SceneAnimator } from './animator';
@@ -54,6 +57,16 @@ export interface CashFx {
   amount: number;
 }
 
+/** A tip of the guided first games (shown once each, see checkTips). */
+export interface Tip {
+  id: string;
+  key: TextKey;
+  n: number;
+}
+
+/** The rules a new player meets, in words: tip id -> text. */
+const RULE_TIP: Record<string, TextKey> = { seasons: 'tip_seasons', snow: 'tip_snow', market: 'tip_market' };
+
 let nextId = 1;
 
 export class Session {
@@ -73,6 +86,9 @@ export class Session {
   result: GameResult | null = null;
   /** A trade we proposed and are waiting for. */
   sentOffer: TradeOffer | null = null;
+  tip: Tip | null = null;
+  /** We opened this room (set the rules from our setup once the lobby is there). */
+  created = false;
   private unsub: (() => void)[] = [];
   private counted = false;
   private lastGameKey = '';
@@ -136,7 +152,7 @@ export class Session {
     return s;
   }
 
-  static openOnline(code: string): Session {
+  static openOnline(code: string, created = false): Session {
     const host = net.openRoom(code);
     let token = profile.value.tokens[code];
     if (!token) {
@@ -144,13 +160,75 @@ export class Session {
       setProfile((p) => withToken(p, code, token!));
     }
     const s = new Session('online', host, token, code);
+    s.created = created;
+    tokiEvent(created ? 'room-opened' : 'room-joined');
     void Promise.resolve(host.connect()).then(() => s.join());
     return s;
   }
 
   private join(): void {
     const p = profile.value;
-    this.host.send({ type: 'join', name: p.name.trim() || t('namePlaceholder'), token: this.token, piece: p.piece, color: p.color });
+    const st = p.stats;
+    this.host.send({
+      type: 'join',
+      name: p.name.trim() || t('namePlaceholder'),
+      token: this.token,
+      piece: usablePiece(p.piece, st),
+      color: p.color,
+      dice: usableDice(p.dice, st),
+      table: usableTable(p.table, st),
+    });
+  }
+
+  /** The dice look of a seat (computers and older rooms: the plain dice). */
+  diceOf(playerId: string): DiceLook {
+    if (playerId === this.seatId) return usableDice(profile.value.dice, profile.value.stats);
+    return this.lobby?.seats.find((x) => x.id === playerId)?.dice ?? 'ivory';
+  }
+
+  /** The table this room plays on: the host's (our own in local games). */
+  tableLook(): TableLook {
+    if (this.kind === 'local') return usableTable(profile.value.table, profile.value.stats);
+    const host = this.lobby?.seats.find((x) => x.id === this.lobby?.hostSeat);
+    return host?.table ?? 'oak';
+  }
+
+  // ---------- tips of the guided first games ----------
+
+  /** Show a tip once (per player, ever), replacing the one on screen. */
+  offerTip(id: string, key: TextKey): void {
+    const p = profile.value;
+    if (!p.showTips || p.tips.includes(id) || this.tip?.id === id) return;
+    this.tip = { id, key, n: nextId++ };
+    setProfile((x) => ({ ...x, tips: [...x.tips.filter((y) => y !== id), id].slice(-40) }));
+    this.bump();
+  }
+
+  dismissTip(): void {
+    this.tip = null;
+    this.bump();
+  }
+
+  /** Tips for the decision on screen (called when the board has caught up). */
+  checkTips(view: GameView): void {
+    const me = this.seatId;
+    const p = me ? playerById(view, me) : undefined;
+    if (!me || !p || p.bankrupt || view.phase.kind === 'gameOver') return;
+    const ph = view.phase;
+    const isCur = currentPlayer(view).id === me;
+    const full = boardOf(view).districts.some((d) => ownsDistrict(view, d.id, me));
+    if (ph.kind === 'roll' && isCur) {
+      if (p.impounded) this.offerTip('impound', 'tip_impound');
+      else if (view.round <= 2) this.offerTip('start', view.config.quick ? 'tip_start_quick' : view.config.endMode === 'rounds' ? 'tip_start_rounds' : 'tip_start_classic');
+      else if (view.round >= 4 && !full && ownedFields(view, me).length >= 2) this.offerTip('trade', 'tip_trade');
+    } else if (ph.kind === 'buy' && isCur) this.offerTip('buy', 'tip_buy');
+    else if (ph.kind === 'auction' && ph.bidders.includes(me)) this.offerTip('auction', 'tip_auction');
+    else if (ph.kind === 'debt' && ph.debtor === me) this.offerTip('debt', 'tip_debt');
+    else if (ph.kind === 'endTurn' && isCur) {
+      const rule = boardOf(view).rule;
+      if (full) this.offerTip('district', 'tip_district');
+      else if (rule) this.offerTip(rule, RULE_TIP[rule]);
+    }
   }
 
   // ---------- incoming ----------
@@ -166,9 +244,13 @@ export class Session {
           this.send({ type: 'start' });
         }
         break;
-      case 'lobby':
+      case 'lobby': {
+        const first = !this.lobby;
         this.lobby = { phase: m.phase, seats: m.seats, hostSeat: m.hostSeat, config: m.config };
+        if (first && this.created && m.phase === 'lobby' && m.hostSeat === this.seatId) this.send({ type: 'setConfig', config: setupConfig() });
+        stage.scene?.setTableLook(this.tableLook());
         break;
+      }
       case 'update':
         this.onUpdate(m.view, m.events);
         break;
@@ -204,7 +286,13 @@ export class Session {
       this.queue.clear();
       this.queue.snap(view);
       this.sentOffer = null;
+      this.tip = null;
       for (const e of events) this.addLog(e, view);
+      stage.scene?.setTableLook(this.tableLook());
+      tokiEvent('game-started');
+      tokiEvent(view.config.quick ? 'quick-started' : 'custom-started');
+      const b = view.config.board;
+      if (b === 'seaside' || b === 'ski' || b === 'tech') tokiEvent(`board-${b}`);
     } else {
       this.queue.push({ view, events });
     }
@@ -215,6 +303,7 @@ export class Session {
     if (me) {
       const ach = liveAchievements(events, view, me);
       this.sendAchievements(ach);
+      this.statsMoments(events, ach, me);
       // The end also counts when it happened while this player was reconnecting (a resync has
       // no events), as long as this session saw the game running.
       const over = view.phase.kind === 'gameOver';
@@ -228,6 +317,23 @@ export class Session {
 
   private sawRunning = false;
 
+  /** Toki stats moments for how far a player gets in a game. */
+  private statsMoments(events: GameEvent[], ach: string[], me: string): void {
+    for (const e of events) {
+      if (e.t === 'diceRolled' && e.playerId === me) tokiEvent('first-roll');
+      else if ((e.t === 'bought' || e.t === 'auctionWon') && e.playerId === me) tokiEvent('first-buy');
+      else if (e.t === 'rentPaid' && e.to === me) tokiEvent('first-rent');
+      else if (e.t === 'built' && e.playerId === me) tokiEvent('first-build');
+      else if (e.t === 'tradeAccepted' && (e.offer.from === me || e.offer.to === me)) tokiEvent('first-trade');
+      else if (e.t === 'roundStarted' && e.round === 6) tokiEvent('round-6');
+      else if (e.t === 'gameOver') {
+        tokiEvent('game-finished');
+        if (e.winner === me) tokiEvent('game-won');
+      }
+    }
+    if (ach.includes('district')) tokiEvent('district-owned');
+  }
+
   private finishGame(view: GameView): void {
     if (!this.seatId) return;
     this.counted = true;
@@ -235,7 +341,9 @@ export class Session {
     const absent = (this.lobby?.seats ?? []).filter((x) => !x.bot && (x.auto ?? 0) >= ABSENT_AFTER).map((x) => x.id);
     const res = endOfGame(view, { me: this.seatId, online: this.kind === 'online', abandoned: false, absent }, before);
     this.result = res;
+    this.tip = null;
     setProfile((p) => ({ ...p, stats: res.stats }));
+    if (res.unlocked.length) tokiEvent('look-unlocked');
     for (const s of res.scores) tokiCall((tk) => (s.board ? tk.score?.(s.points, s.board) : tk.score?.(s.points)));
     this.sendAchievements(res.achievements);
   }
@@ -365,7 +473,16 @@ export class Session {
       // ignore
     }
     stage.scene?.setHighlight(null);
+    stage.scene?.setTableLook(usableTable(profile.value.table, profile.value.stats));
   }
+}
+
+/** The rules from the "play vs computers" setup, for a room we open. */
+export function setupConfig(): Partial<GameConfig> {
+  const su = profile.value.setup;
+  const base = { board: su.board, auctions: su.auctions, jackpot: su.jackpot, turnTimer: su.turnTimer };
+  // older room servers ignore `quick`: the ending and the money still make it a quick game there
+  return su.quick ? { ...base, quick: true, endMode: 'rounds', rounds: QUICK_ROUNDS, startMoney: 'high' } : { ...base, quick: false, endMode: su.endMode, rounds: su.rounds, startMoney: su.startMoney };
 }
 
 export const current = new Store<Session | null>(null);
