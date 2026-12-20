@@ -6,7 +6,7 @@ import { lang, t } from '../i18n/index';
 import { Game } from './Game';
 import { Lobby, Online } from './Online';
 import { ConfirmSheet, Deed, LogSheet, MenuSheet, MyFields, TradeBuilder } from './Panels';
-import { HowTo, Settings, Setup, Title } from './Screens';
+import { Collection, HowTo, Settings, Setup, Title } from './Screens';
 
 export function App(props: { initialCode?: string }) {
   const u = useStore(ui);
@@ -42,6 +42,7 @@ export function App(props: { initialCode?: string }) {
       {u.screen === 'game' && <Game />}
       {u.screen === 'howto' && <HowTo />}
       {u.screen === 'settings' && <Settings />}
+      {u.screen === 'collection' && <Collection />}
       {m?.k === 'deed' && <Deed field={m.field} onClose={close} />}
       {m?.k === 'fields' && <MyFields onClose={close} />}
       {m?.k === 'trade' && <TradeBuilder to={m.to} onClose={close} />}

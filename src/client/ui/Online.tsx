@@ -23,7 +23,7 @@ export function errText(code: string): string {
 export async function createRoom(): Promise<string | null> {
   try {
     const code = await net.newRoomCode();
-    setSession(Session.openOnline(code));
+    setSession(Session.openOnline(code, true));
     go('lobby');
     return code;
   } catch {

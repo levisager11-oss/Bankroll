@@ -4,11 +4,11 @@ import type { GameEvent, GameView } from '../../engine/types';
 import { play } from '../audio/sfx';
 import { reducedMotion, stage } from '../app';
 import type { Animator, PlayInfo } from '../core/eventQueue';
-import { cardText, fieldTitle, money, t, lang } from '../i18n/index';
+import { cardText, districtName, fieldTitle, money, t, lang } from '../i18n/index';
 import type { Session } from './session';
 
 /** Events whose result should be on the board while they play (buildings, owners). */
-const PRESYNC = new Set(['built', 'sold', 'mortgaged', 'lifted', 'bought', 'auctionWon', 'tradeAccepted', 'fieldFreed', 'bankrupt', 'turnStarted']);
+const PRESYNC = new Set(['built', 'sold', 'mortgaged', 'lifted', 'bought', 'auctionWon', 'tradeAccepted', 'fieldFreed', 'bankrupt', 'turnStarted', 'snowstorm', 'snowCleared']);
 
 export class SceneAnimator implements Animator {
   constructor(private s: Session) {}
@@ -52,6 +52,7 @@ export class SceneAnimator implements Animator {
       case 'diceRolled': {
         const p = d.players.find((x) => x.id === e.playerId);
         play('dice');
+        if (sc) sc.setDiceLook(this.s.diceOf(e.playerId));
         if (sc && p) await sc.rollDice(e.dice, p.position, ms(900));
         this.s.showBanner(e.doubles ? t('ev_rollDoubles', { name: name(e.playerId), a: e.dice[0] }) : t('ev_roll', { name: name(e.playerId), a: e.dice[0], b: e.dice[1] }), 'info', 1600);
         await wait(220);
@@ -121,12 +122,15 @@ export class SceneAnimator implements Animator {
         this.s.addCashFx(e.from, -e.amount);
         this.s.addCashFx(e.to, e.amount);
         this.s.showBanner(t('ev_rent', { from: name(e.from), to: name(e.to), amount: money(e.amount) }), e.to === me ? 'good' : e.from === me ? 'bad' : 'info');
+        if (e.from === me) this.s.offerTip('rentPay', 'tip_rentPay');
+        else if (e.to === me) this.s.offerTip('rentGet', 'tip_rentGet');
         await wait(700);
         break;
       case 'cardDrawn': {
         play('card');
         if (sc) void sc.drawCard(e.deck, ms(650));
         this.s.showCard({ deck: e.deck, card: e.card, playerId: e.playerId });
+        if (e.playerId === me) this.s.offerTip('card', 'tip_card');
         const c = cardText(lang.value, e.card);
         await wait(700 + Math.min(1800, c.text.length * 22));
         this.s.showCard(null);
@@ -230,6 +234,35 @@ export class SceneAnimator implements Animator {
       case 'autoPlayed':
         this.s.showBanner(t('ev_auto', { name: name(e.playerId) }));
         await wait(300);
+        break;
+      case 'season':
+        play(e.season === 'summer' ? 'jackpot' : 'free');
+        this.s.showBanner(t(e.season === 'summer' ? 'ev_season_summer' : 'ev_season_winter'), 'info', 2600);
+        await wait(d.round === 1 ? 200 : 900);
+        break;
+      case 'wheel':
+        play(e.amount > 0 ? 'jackpot' : 'pay');
+        if (e.amount > 0) this.s.addCashFx(e.playerId, e.amount);
+        this.s.showBanner(t(e.amount > 0 ? 'ev_wheelWin' : 'ev_wheelLose', { name: name(e.playerId), amount: money(Math.abs(e.amount)) }), e.playerId === me ? (e.amount > 0 ? 'good' : 'bad') : 'info', 2400);
+        if (sc && e.amount > 0) await sc.bouncePiece(e.playerId, ms(700));
+        else await wait(600);
+        break;
+      case 'snowstorm': {
+        play('alert');
+        const fields = boardOf(d).districts.find((x) => x.id === e.district)?.fields ?? [];
+        if (sc && fields.length) sc.focusField(fields[Math.floor(fields.length / 2)]);
+        this.s.showBanner(t('ev_snowstorm', { district: districtName(e.district), n: e.until }), 'info', 2800);
+        await wait(1100);
+        break;
+      }
+      case 'snowCleared':
+        this.s.showBanner(e.district ? t('ev_snowCleared', { district: districtName(e.district) }) : t('ev_snowPlowed'), 'good');
+        await wait(500);
+        break;
+      case 'market':
+        play(e.mood === 'boom' ? 'jackpot' : e.mood === 'bust' ? 'bankrupt' : 'click');
+        this.s.showBanner(t(`ev_market_${e.mood}`, { n: e.until }), e.mood === 'boom' ? 'good' : e.mood === 'bust' ? 'bad' : 'info', 2600);
+        await wait(e.mood === 'calm' ? 400 : 1000);
         break;
       case 'gameOver': {
         const won = e.winner === me;

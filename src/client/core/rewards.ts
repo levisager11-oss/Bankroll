@@ -11,8 +11,13 @@
 //  - "hard-fortune"       biggest fortune in a won game where every computer is hard   (high)
 //                         (at least one hard computer; humans may also be at the table)
 //  - "fastest-win"        fewest rounds to win a last-one-standing game                (low)
-import type { GameEvent, GameView, PlayerState } from '../../engine/types';
-import { ownsDistrict, boardOf, standings } from '../../engine/rules';
+//  - "quick-fortune"      fortune at the end of a quick game (won or not)              (high)
+//  - "seaside-fortune", "ski-fortune", "tech-fortune"
+//                         biggest fortune in a won game on that theme board            (high)
+import type { BoardId, GameEvent, GameView, PlayerState } from '../../engine/types';
+import { BOARD_IDS } from '../../engine/types';
+import { BOOM, ownsDistrict, boardOf, rentFactor, standings } from '../../engine/rules';
+import { allUnlocked, isUnlocked, LOOKS, newlyUnlocked, type Look } from './looks';
 import type { LifeStats } from './profile';
 
 export interface AchievementDef {
@@ -40,13 +45,36 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'beat-hard', icon: '🧠', en: ['Outsmarted', 'Win against a hard computer.'], de: ['Ausgetrickst', 'Gewinne gegen einen schweren Computer.'] },
   { id: 'wins-5', icon: '⭐', en: ['Regular', 'Win 5 games that count for the high scores.'], de: ['Stammgast', 'Gewinne 5 Spiele, die für die Bestenliste zählen.'] },
   { id: 'wins-25', icon: '👑', en: ['City tycoon', 'Win 25 games that count for the high scores.'], de: ['Stadtmogul', 'Gewinne 25 Spiele, die für die Bestenliste zählen.'] },
+  // 2.0: quick games, theme boards, pieces and looks
+  { id: 'first-game', icon: '🎲', en: ['Game night', 'Play a game to the end.'], de: ['Spieleabend', 'Spiele ein Spiel bis zum Ende.'] },
+  { id: 'new-look', icon: '🎨', en: ['Fresh paint', 'Unlock a new vehicle, dice or table.'], de: ['Frische Farbe', 'Schalte ein neues Fahrzeug, neue Würfel oder einen neuen Tisch frei.'] },
+  { id: 'quick-win', icon: '⏱️', en: ['Quick thinker', 'Win a quick game.'], de: ['Schnelldenker', 'Gewinne ein schnelles Spiel.'] },
+  { id: 'big-spin', icon: '🎡', en: ['Big spin', 'Win 150 on the Lucky Wheel in Sunny Bay.'], de: ['Volltreffer', 'Gewinne 150 am Glücksrad in Sunny Bay.'] },
+  { id: 'high-season', icon: '☀️', en: ['High season', 'Collect 200 or more rent at once from a street in its best season.'], de: ['Hochsaison', 'Kassiere 200 oder mehr Miete auf einmal von einer Strasse in ihrer besten Saison.'] },
+  { id: 'storm-maker', icon: '❄️', en: ['Storm maker', "Snow in a district another player owns streets in."], de: ['Sturmmacher', 'Lass ein Viertel einschneien, in dem jemand anderes Strassen besitzt.'] },
+  { id: 'to-the-moon', icon: '📈', en: ['To the moon', 'Collect rent from a start-up during a boom in Byte City.'], de: ['Zum Mond', 'Kassiere in Byte City während eines Booms Miete von einem Start-up.'] },
+  { id: 'win-seaside', icon: '🏖️', en: ['Beach boss', 'Win on Sunny Bay.'], de: ['Strandboss', 'Gewinne in Sunny Bay.'] },
+  { id: 'win-ski', icon: '⛷️', en: ['King of the mountain', 'Win on Snowpeak.'], de: ['König der Berge', 'Gewinne in Snowpeak.'] },
+  { id: 'win-tech', icon: '🦄', en: ['Unicorn', 'Win in Byte City.'], de: ['Einhorn', 'Gewinne in Byte City.'] },
+  { id: 'quick-fortune-5k', icon: '💎', en: ['Five grand', 'End a quick game with a fortune of 5,000 or more.'], de: ['Fünf Riesen', "Beende ein schnelles Spiel mit einem Vermögen von 5'000 oder mehr."] },
+  { id: 'quick-5', icon: '🏁', en: ['Speed tycoon', 'Win 5 quick games that count for the high scores.'], de: ['Tempo-Mogul', 'Gewinne 5 schnelle Spiele, die für die Bestenliste zählen.'] },
+  { id: 'world-tour', icon: '🌍', en: ['World tour', 'Win on all five boards.'], de: ['Weltreise', 'Gewinne auf allen fünf Brettern.'] },
+  { id: 'collector', icon: '🧳', en: ['Collector', 'Unlock every vehicle, dice and table.'], de: ['Sammler', 'Schalte alle Fahrzeuge, Würfel und Tische frei.'] },
 ];
+
+/** The theme boards and their achievement / list ids. */
+export const THEME_WIN: Partial<Record<BoardId, string>> = { seaside: 'win-seaside', ski: 'win-ski', tech: 'win-tech' };
+export const QUICK_FORTUNE_ACH = 5000;
 
 export const SCORE_BOARDS = [
   { id: '', en: 'Biggest fortune', de: 'Grösstes Vermögen', order: 'high' },
   { id: 'wins', en: 'Most wins', de: 'Meiste Siege', order: 'high' },
   { id: 'hard-fortune', en: 'Fortune vs hard computers', de: 'Vermögen gegen schwere Computer', order: 'high' },
   { id: 'fastest-win', en: 'Fastest knockout win (rounds)', de: 'Schnellster K.-o.-Sieg (Runden)', order: 'low' },
+  { id: 'quick-fortune', en: 'Quick game fortune', de: 'Vermögen im schnellen Spiel', order: 'high' },
+  { id: 'seaside-fortune', en: 'Sunny Bay fortune', de: 'Vermögen in Sunny Bay', order: 'high' },
+  { id: 'ski-fortune', en: 'Snowpeak fortune', de: 'Vermögen in Snowpeak', order: 'high' },
+  { id: 'tech-fortune', en: 'Byte City fortune', de: 'Vermögen in Byte City', order: 'high' },
 ] as const;
 
 export const BIG_RENT = 500;
@@ -76,7 +104,22 @@ export function liveAchievements(events: GameEvent[], view: GameView, me: string
         break;
       case 'rentPaid':
         if (e.to === me && e.amount >= BIG_RENT) out.add('big-rent');
+        if (e.to === me) {
+          const rule = boardOf(view).rule;
+          const f = rentFactor(view, e.field);
+          if (rule === 'seasons' && f > 1 && e.amount >= 200) out.add('high-season');
+          if (rule === 'market' && f === BOOM) out.add('to-the-moon');
+        }
         break;
+      case 'wheel':
+        if (e.playerId === me && e.amount >= 150) out.add('big-spin');
+        break;
+      case 'snowstorm': {
+        if (e.playerId !== me) break;
+        const fields = boardOf(view).districts.find((d) => d.id === e.district)?.fields ?? [];
+        if (fields.some((i) => view.fields[i].owner && view.fields[i].owner !== me)) out.add('storm-maker');
+        break;
+      }
       case 'bankrupt':
         if (e.creditor === me && e.playerId !== me) out.add('bankrupt-someone');
         break;
@@ -106,6 +149,8 @@ export interface GameResult {
   scores: { board: string; points: number }[];
   achievements: string[];
   stats: LifeStats;
+  /** Pieces and looks this game unlocked. */
+  unlocked: Look[];
 }
 
 function opponents(view: GameView, me: string): PlayerState[] {
@@ -130,8 +175,8 @@ export const ABSENT_AFTER = 8;
 
 /** Scores, achievements and new lifetime stats at game over. */
 export function endOfGame(view: GameView, ctx: GameContext, before: LifeStats): GameResult {
-  const stats = { ...before };
-  const none: GameResult = { counts: false, won: false, fortune: 0, scores: [], achievements: [], stats };
+  const stats: LifeStats = { ...before, boardsPlayed: [...before.boardsPlayed], boardsWon: [...before.boardsWon] };
+  const none: GameResult = { counts: false, won: false, fortune: 0, scores: [], achievements: [], stats, unlocked: [] };
   if (view.phase.kind !== 'gameOver') return none;
   const meP = view.players.find((p) => p.id === ctx.me);
   if (!meP || meP.bot || ctx.abandoned) return none;
@@ -144,11 +189,29 @@ export function endOfGame(view: GameView, ctx: GameContext, before: LifeStats): 
   const ach: string[] = [];
   const scores: { board: string; points: number }[] = [];
 
+  const board = view.config.board;
+  const quick = !!view.config.quick;
+  const addBoard = (list: BoardId[]) => (list.includes(board) ? list : BOARD_IDS.filter((b) => b === board || list.includes(b)));
   stats.games++;
+  stats.boardsPlayed = addBoard(stats.boardsPlayed);
+  ach.push('first-game');
+  if (quick) {
+    stats.quickGames++;
+    if (fortune >= QUICK_FORTUNE_ACH) ach.push('quick-fortune-5k');
+    if (counts) scores.push({ board: 'quick-fortune', points: fortune });
+  }
   if (won) {
     stats.wins++;
+    stats.boardsWon = addBoard(stats.boardsWon);
     ach.push('first-win');
-    ach.push(view.config.board === 'compact' ? 'win-compact' : 'win-big');
+    if (board === 'compact') ach.push('win-compact');
+    else if (board === 'big') ach.push('win-big');
+    else ach.push(THEME_WIN[board]!);
+    if (quick) {
+      stats.quickWins++;
+      ach.push('quick-win');
+    }
+    if (stats.boardsWon.length >= BOARD_IDS.length) ach.push('world-tour');
     if (meP.stats.timesImpounded === 0) ach.push('clean-win');
     if (ctx.online && opp.some((p) => !p.bot && !isAbsent(p, ctx))) ach.push('win-online');
     if (opp.some((p) => p.bot === 'hard')) ach.push('beat-hard');
@@ -167,8 +230,15 @@ export function endOfGame(view: GameView, ctx: GameContext, before: LifeStats): 
       stats.fastestWin = stats.fastestWin ? Math.min(stats.fastestWin, view.round) : view.round;
       scores.push({ board: 'fastest-win', points: view.round });
     }
+    if (THEME_WIN[board]) scores.push({ board: `${board}-fortune`, points: fortune });
+    if (quick) stats.quickScored++;
     if (stats.scoredWins >= 5) ach.push('wins-5');
     if (stats.scoredWins >= 25) ach.push('wins-25');
+    if (stats.quickScored >= 5) ach.push('quick-5');
   }
-  return { counts, won, fortune, scores, achievements: ach, stats };
+  const unlocked = newlyUnlocked(before, stats);
+  // players from before 2.0 get these for what they had already earned, at their next game
+  if (LOOKS.some((l) => l.need.k !== 'start' && isUnlocked(l, stats))) ach.push('new-look');
+  if (allUnlocked(stats)) ach.push('collector');
+  return { counts, won, fortune, scores, achievements: ach, stats, unlocked };
 }

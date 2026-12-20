@@ -133,6 +133,16 @@ export function describeEvent(e: GameEvent, g: PublicGame, me: string | null, l:
       return T('ev_auto', { name: n(e.playerId) });
     case 'gameOver':
       return e.winner ? T('ev_gameOver', { name: n(e.winner) }) : T('ev_gameOverNone');
+    case 'season':
+      return T(e.season === 'summer' ? 'ev_season_summer' : 'ev_season_winter');
+    case 'wheel':
+      return T(e.amount > 0 ? 'ev_wheelWin' : 'ev_wheelLose', { name: n(e.playerId), amount: m(Math.abs(e.amount)) });
+    case 'snowstorm':
+      return T('ev_snowstorm', { district: districtName(e.district, l), n: e.until });
+    case 'snowCleared':
+      return e.district ? T('ev_snowCleared', { district: districtName(e.district, l) }) : T('ev_snowPlowed');
+    case 'market':
+      return T(`ev_market_${e.mood}`, { n: e.until });
     default:
       return null;
   }

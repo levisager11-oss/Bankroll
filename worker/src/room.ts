@@ -170,7 +170,7 @@ export class Room extends DurableObject<Env> {
       }
       a.token = token;
       ws.serializeAttachment(a);
-      const res = this.step({ type: 'join', token, name: msg.name, piece: msg.piece, color: msg.color }, ws);
+      const res = this.step({ type: 'join', token, name: msg.name, piece: msg.piece, color: msg.color, dice: msg.dice, table: msg.table }, ws);
       if (res && !res.seatId) {
         const err = res.out.find((o) => o.msg.type === 'error');
         const reason = err && err.msg.type === 'error' ? err.msg.code : 'refused';

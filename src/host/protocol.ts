@@ -2,6 +2,12 @@
 // The client code is the same for both: it only talks to a GameHost.
 import type { Action, BotLevel, ColorId, GameConfig, GameEvent, GameView, PieceId } from '../engine/types';
 
+/** Dice and table looks a player can unlock (the first is everyone's). Shown to the whole table. */
+export const DICE_LOOKS = ['ivory', 'ruby', 'ocean', 'gold', 'neon'] as const;
+export type DiceLook = (typeof DICE_LOOKS)[number];
+export const TABLE_LOOKS = ['oak', 'walnut', 'cherry', 'mint', 'midnight'] as const;
+export type TableLook = (typeof TABLE_LOOKS)[number];
+
 /** A seat as everyone sees it (tokens are never sent). */
 export interface SeatInfo {
   id: string;
@@ -15,16 +21,19 @@ export interface SeatInfo {
   away: boolean;
   /** Moves the host made for this human in the current game (while away or out of time). */
   auto?: number;
+  /** The player's dice and table looks (older rooms lack them). The room shows the host's table. */
+  dice?: DiceLook;
+  table?: TableLook;
 }
 
 export type ClientMessage =
   /** First message on a connection. The same token later rejoins the same seat. */
-  | { type: 'join'; name: string; token: string; piece?: PieceId; color?: ColorId }
+  | { type: 'join'; name: string; token: string; piece?: PieceId; color?: ColorId; dice?: DiceLook; table?: TableLook }
   /** A game action; the host sets playerId to the sender's seat. */
   | { type: 'action'; action: Action }
   // lobby (host seat only, except setSeat/leave)
   | { type: 'setConfig'; config: Partial<GameConfig> }
-  | { type: 'setSeat'; name?: string; piece?: PieceId; color?: ColorId }
+  | { type: 'setSeat'; name?: string; piece?: PieceId; color?: ColorId; dice?: DiceLook; table?: TableLook }
   | { type: 'addBot'; level: BotLevel }
   | { type: 'removeBot'; seatId: string }
   | { type: 'setBotLevel'; seatId: string; level: BotLevel }

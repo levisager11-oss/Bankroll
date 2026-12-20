@@ -25,7 +25,56 @@ through a Cloudflare Durable Object.
 - `src/bots/` – computer players (`chooseBotAction`, easy / normal / hard) and `playBotGame`.
 - `src/host/` – `protocol.ts` (client ⇄ host messages, `GameHost`), `roomCore.ts` (lobby + game +
   clocks as a pure reducer, reused by the Worker), `localHost.ts` (offline host on top of `roomCore`).
-- `src/client/` – the 3D client (placeholder for now).
+- `src/client/` – the 3D client: `three/` (scene, board print, models), `ui/` (Preact screens), `game/`
+  (session, animator), `core/` (profile, saves, rewards, looks, Toki).
+
+## Boards and modes (2.0)
+
+- **Quick game** (`config.quick`): `QUICK_ROUNDS` = 12 rounds, high start money, the richest wins. It sets
+  `endMode`, `rounds` and `startMoney` itself; the client also sends those three, so a room server from before
+  2.0 (which drops `quick`) still plays the same game. New players get it as the default and the title screen
+  starts one in one tap (`startQuick` in `Screens.tsx`).
+- **Five boards** (`BOARD_IDS`): the small town (28 fields), the big city (40) and three theme boards of 32
+  fields, each with its own rule (`BoardDef.rule`), special square (`kind: 'special'`) and a few cards of its own
+  (`CardDef.boards`):
+  - `seaside` Sunny Bay, rule `seasons`: summer and winter change every `SEASON_ROUNDS` rounds (summer first,
+    worked out from the round, nothing stored). Districts tagged `summer` / `winter` earn ×1.5 in their season
+    and half out of it. The Lucky Wheel pays or costs one of `WHEEL`.
+  - `ski` Snowpeak, rule `snow`: the Weather Station (a district with owned streets) and the Snowstorm card (the
+    next district ahead) set `FieldState.snow` = last snowed-in round: no rent, no building. The Snow plow card
+    clears all snow.
+  - `tech` Byte City, rule `market`: the Stock Exchange and two cards set `GameState.market` (boom ×2 / bust ×0.5
+    for districts tagged `startup`) until the end of the next round.
+  - `rentFactor` / `rentFor` in `rules.ts` apply all of this, so bots, deeds and achievements see the same rent.
+    `snow` and `market` are optional: older saves and rooms play on unchanged.
+- **Pieces and looks** (`src/client/core/looks.ts`): 4 more vehicles (`PIECES` 9–12), 5 dice and 5 table looks,
+  unlocked from the lifetime stats (nothing extra stored). `SeatInfo.dice` / `.table` carry them in rooms
+  (`join` / `setSeat`); every player sees each player's dice and the host's table.
+- **Tips** of the guided first games (`Session.checkTips`, `offerTip`): shown once each, the first time the
+  situation comes up; `profile.tips` remembers them, Settings can turn them off (and on again from the start).
+
+## Toki
+
+Achievements and lists are in `toki.json` and `src/client/core/rewards.ts` (a test keeps them equal).
+Stats moments (`tokiEvent` in `src/client/core/toki.ts`, each sent once per page load; Toki counts once per
+player and day):
+
+| Name | When |
+| --- | --- |
+| `game-started` | a game starts (vs computers or online) |
+| `quick-started` / `custom-started` | it is a quick game / any other game |
+| `board-seaside`, `board-ski`, `board-tech` | it is on that theme board |
+| `first-roll` | the player rolls the dice |
+| `first-buy` | the player buys a street (or wins one at auction) |
+| `first-rent` | the player collects rent |
+| `district-owned` | the player owns a whole district |
+| `first-build` | the player builds a shop |
+| `first-trade` | the player makes a trade |
+| `round-6` | the game reaches round 6 (half of a quick game) |
+| `game-finished` / `game-won` | the game ends / the player wins it |
+| `look-unlocked` | a game unlocked a new vehicle, dice or table |
+| `collection-opened` | the player opens "Pieces & looks" |
+| `room-opened` / `room-joined` | the player opens an online room / joins one |
 
 ## Rules in short
 
@@ -34,6 +83,7 @@ and build up to 4 shops, then a tower (evenly). Mortgage for half the price, lif
 again; the third double, the Tow-away zone or a card sends you to the Impound lot (leave by fine, pass or
 doubles; after three failed tries you pay and move). Trades on your own turn (3 offers per turn).
 Ends when one player is left, or after 12 / 20 / 30 rounds (net worth decides); a round cap ends every game.
+A quick game always ends after 12 rounds with high start money.
 Later seats start with 3 % of the start money more per seat (3+ players) to balance the turn order.
 
 ## Online rooms (`worker/`, `src/net/`)

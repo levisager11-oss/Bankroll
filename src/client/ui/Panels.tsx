@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { getBoard } from '../../engine/boards';
-import { AUCTION_STEPS, boardOf, districtClear, fieldDef, liquidValue, ownedFields, playerById, standings, validateTrade, mortgageValue, rentFor } from '../../engine/rules';
+import { AUCTION_STEPS, boardOf, districtClear, fieldDef, liquidValue, ownedFields, playerById, standings, validateTrade, mortgageValue, rentFor, snowedIn, WHEEL } from '../../engine/rules';
 import type { FieldDef, GameView, PlayerState, TradeOffer, TradeSide } from '../../engine/types';
 import { go, openModal, profile, setProfile } from '../app';
 import { useStore } from '../core/store';
@@ -11,7 +11,7 @@ import { setSession, type Session } from '../game/session';
 import { districtName, fieldTitle, lang, money, t, deckName } from '../i18n/index';
 import { Btn, Countdown, Note, PieceImg, Sheet } from './common';
 import { Icon } from './icons';
-import { GeneralSettings, HowToContent } from './Screens';
+import { GeneralSettings, HowToContent, lookName } from './Screens';
 import { useSession } from './Game';
 
 const nameOf = (v: GameView, id: string | null) => (id ? playerById(v, id)?.name ?? '?' : t('theBank'));
@@ -449,6 +449,16 @@ export function Deed(props: { field: number; onClose: () => void }) {
   const lift = has(L?.lift);
   const rentNow = fs.owner && !fs.mortgaged && def.kind !== 'utility' ? rentFor(v, props.field, 7) : null;
   let body;
+  // the board's own rule for this street (seasons, start-ups, snow)
+  const tag = def.district ? board.districts.find((d) => d.id === def.district)?.tag : undefined;
+  const ruleLine = [
+    board.rule === 'seasons' && tag === 'summer' ? t('deedSummer') : '',
+    board.rule === 'seasons' && tag === 'winter' ? t('deedWinter') : '',
+    board.rule === 'market' && tag === 'startup' ? t('deedStartup') : '',
+    snowedIn(v, props.field) ? t('deedSnowed', { n: fs.snow ?? v.round }) : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   if (def.kind === 'property') {
     const r = def.rent!;
     const rows: [string, number, boolean][] = [
@@ -472,6 +482,7 @@ export function Deed(props: { field: number; onClose: () => void }) {
             ))}
           </tbody>
         </table>
+        {ruleLine && <p class="deed-rule">{ruleLine}</p>}
         <div class="deed-facts">
           <div>
             {t('buildCost')} <b>{money(def.buildCost!)}</b>
@@ -510,6 +521,7 @@ export function Deed(props: { field: number; onClose: () => void }) {
       towaway: t('towField'),
       card: def.deck ? t('cardField', { deck: deckName(def.deck, l) }) : '',
       tax: v.config.jackpot ? t('taxFieldPot', { amount: money(def.tax ?? 0) }) : t('taxField', { amount: money(def.tax ?? 0) }),
+      special: def.special ? t(`special_${def.special}`, { win: money(Math.max(...WHEEL)), lose: money(-Math.min(...WHEEL)) }) : '',
     };
     body = <p class="deed-text">{txt[def.kind]}</p>;
   }
@@ -709,6 +721,18 @@ export function GameOverPanel(props: { s: Session; view: GameView }) {
         </ul>
       )}
       {res && <p class="hint center">{res.counts ? t('scoreCounts') : view.players.some((p) => p.id !== me && p.bot !== 'easy') ? '' : t('scoreNoCount')}</p>}
+      {res && res.unlocked.length > 0 && (
+        <button type="button" class="unlock-note" onClick={() => {
+          s.leave();
+          setSession(null);
+          go('collection');
+        }} data-testid="unlock-note">
+          <Icon name="palette" size={22} />
+          <span>
+            <b>{t('newBadge')}</b> {t('unlockedNew', { list: res.unlocked.map((l) => lookName(l)).join(', ') })}
+          </span>
+        </button>
+      )}
       <div class="action-row">
         {canRematch ? (
           <Btn kind="primary" onClick={() => s.send({ type: 'rematch' })} testid="btn-rematch">
