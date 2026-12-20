@@ -530,23 +530,28 @@ export class BoardScene {
       return;
     }
     if (cur) return;
-    if (!this.snowMat) this.snowMat = new THREE.MeshStandardMaterial({ color: 0xf7fbff, roughness: 0.9, transparent: true, opacity: 0.78 });
+    if (!this.snowMat) this.snowMat = new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.85, transparent: true, opacity: 0.9 });
     const f = this.geo.fields[field];
-    const blanket = new THREE.Mesh(new THREE.BoxGeometry(f.w * 0.94, 0.012, f.d * 0.94), this.snowMat);
-    const p = fieldPoint(f, 0, 0);
-    blanket.position.set(p.x, BOARD_H + 0.008, p.z);
+    // the colour band (inner quarter) stays visible; snow lies over the name and price
+    const depth = f.d * 0.74;
+    const blanket = new THREE.Mesh(new THREE.BoxGeometry(f.w * 0.94, 0.014, depth), this.snowMat);
+    const p = fieldPoint(f, 0, f.d / 2 - depth / 2 - f.d * 0.02);
+    blanket.position.set(p.x, BOARD_H + 0.009, p.z);
     blanket.rotation.y = f.rot;
     blanket.receiveShadow = true;
-    // a few drifts along the field's outer edge
-    for (const [u, r] of [
-      [-0.3, 0.09],
-      [0.05, 0.12],
-      [0.32, 0.08],
+    // drifts across the street
+    for (const [u, v, r] of [
+      [-0.28, 0.18, 0.12],
+      [0.06, 0.26, 0.15],
+      [0.3, 0.1, 0.1],
+      [-0.1, -0.12, 0.09],
+      [0.22, -0.2, 0.08],
     ]) {
       const drift = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8), this.snowMat);
-      drift.scale.set(1.4, 0.45, 1);
-      drift.position.set(u * f.w, 0.01, f.d * 0.32);
+      drift.scale.set(1.5, 0.55, 1.1);
+      drift.position.set(u * f.w, 0.012, v * depth);
       drift.castShadow = true;
+      drift.receiveShadow = true;
       blanket.add(drift);
     }
     this.boardGroup.add(blanket);
