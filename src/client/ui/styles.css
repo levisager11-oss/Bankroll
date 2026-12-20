@@ -3337,3 +3337,8 @@ b {
     display: none;
   }
 }
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 360px) {
+  .action-secondary .ico {
+    display: none;
+  }
+}

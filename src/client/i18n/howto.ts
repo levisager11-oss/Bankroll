@@ -11,7 +11,7 @@ export interface HowtoSection {
 const EN: HowtoSection[] = [
   { icon: '🎯', title: 'The goal', lines: ['Buy streets, collect rent and build. Players who cannot pay go bankrupt.', 'Quick game: after 12 rounds the richest player wins, and everyone starts with more money. Classic: the last one standing wins, or the richest after 12, 20 or 30 rounds.'] },
   { icon: '🎲', title: 'Your turn', lines: ['Roll two dice and drive that many fields around the board.', 'Doubles: roll again. A third double in one turn sends you to the Impound Lot.'] },
-  { icon: '🏛️', kind: 'corner', title: 'City Hall', lines: ['Every time you pass or land here you collect your salary ($200 on the big board, $150 on the small one).'] },
+  { icon: '🏛️', kind: 'corner', title: 'City Hall', lines: ['Every time you pass or land here you collect your salary ($200 on the big board, $175 on the three theme boards, $150 on the small one).'] },
   { icon: '🚧', kind: 'corner', title: 'Impound Lot', lines: ['Just visiting costs nothing.', 'Towed here? Roll doubles to leave, pay the $50 fine, or use a release pass. After 3 failed tries you pay and drive on.'] },
   { icon: '🌳', kind: 'corner', title: 'City Park', lines: ['A free rest. With the park jackpot rule, taxes and fines collect here and whoever lands on the park wins them.'] },
   { icon: '🚨', kind: 'corner', title: 'Tow-away Zone', lines: ['Land here and your vehicle is towed straight to the Impound Lot. No salary on the way.'] },
@@ -32,7 +32,7 @@ const EN: HowtoSection[] = [
 const DE: HowtoSection[] = [
   { icon: '🎯', title: 'Das Ziel', lines: ['Kaufe Strassen, kassiere Miete und baue. Wer nicht zahlen kann, geht bankrott.', 'Schnelles Spiel: Nach 12 Runden gewinnt, wer am reichsten ist, und alle starten mit mehr Geld. Klassisch: Wer übrig bleibt, gewinnt – oder wer nach 12, 20 oder 30 Runden am reichsten ist.'] },
   { icon: '🎲', title: 'Dein Zug', lines: ['Würfle mit zwei Würfeln und fahre so viele Felder weiter.', 'Pasch: nochmals würfeln. Der dritte Pasch in einem Zug bringt dich auf den Abschlepphof.'] },
-  { icon: '🏛️', kind: 'corner', title: 'Rathaus', lines: ['Jedes Mal, wenn du vorbeifährst oder hier landest, bekommst du deinen Lohn (200 $ auf dem grossen Brett, 150 $ auf dem kleinen).'] },
+  { icon: '🏛️', kind: 'corner', title: 'Rathaus', lines: ['Jedes Mal, wenn du vorbeifährst oder hier landest, bekommst du deinen Lohn (200 $ auf dem grossen Brett, 175 $ auf den drei Themenbrettern, 150 $ auf dem kleinen).'] },
   { icon: '🚧', kind: 'corner', title: 'Abschlepphof', lines: ['Nur zu Besuch kostet nichts.', 'Abgeschleppt? Würfle einen Pasch, zahle 50 $ Busse oder nutze eine Freikarte. Nach 3 Fehlversuchen zahlst du und fährst weiter.'] },
   { icon: '🌳', kind: 'corner', title: 'Stadtpark', lines: ['Eine Pause. Mit der Jackpot-Regel sammeln sich hier Steuern und Bussen, und wer im Park landet, gewinnt sie.'] },
   { icon: '🚨', kind: 'corner', title: 'Abschleppzone', lines: ['Landest du hier, wird dein Fahrzeug direkt auf den Abschlepphof gebracht. Ohne Lohn.'] },

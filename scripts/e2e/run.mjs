@@ -103,7 +103,9 @@ async function startLocal(page, { board = 'compact', bots = 1, ending = '12', sp
   await page.goto(`${url}/?e2e=1`);
   await page.waitForTimeout(400);
   await click(page, 'btn-play-computers');
-  await page.locator('[data-testid="board-seg"] button').nth(board === 'compact' ? 1 : 0).click();
+  await click(page, `board-${board}`);
+  // the classic game, so the ending can be chosen (new players start on the quick game)
+  await page.locator('[data-testid="mode-seg"] button').nth(1).click();
   const cur = await page.locator('[data-testid^="bot-remove-"]').count();
   for (let i = cur; i < bots; i++) await click(page, 'bot-add');
   for (let i = cur; i > bots; i--) await click(page, `bot-remove-${i - 1}`);
