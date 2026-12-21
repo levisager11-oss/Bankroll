@@ -139,7 +139,7 @@ export function Game() {
   }
   const over = ready && view.phase.kind === 'gameOver';
   return (
-    <div class="hud">
+    <div class={`hud ${free ? 'hud-free' : ''}`}>
       <div class="hud-top" ref={topRef}>
         <PlayersStrip s={s} view={display} />
         <div class="hud-top-btns">

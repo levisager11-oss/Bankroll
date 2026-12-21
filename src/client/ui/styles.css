@@ -3363,3 +3363,128 @@ b {
     display: none;
   }
 }
+
+/* Toki's small box on a phone (390x291 and 320x291): every control on screen, nothing sideways */
+@media (max-height: 480px) and (max-width: 560px) {
+  /* title: the two middle buttons stay side by side (wrapped, the last row fell off the box) */
+  .menu-col .menu-row {
+    flex-wrap: nowrap;
+  }
+  .menu-col .menu-row > .btn {
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+    gap: 5px;
+  }
+  /* screen titles on one or two lines, more room for what is below them */
+  .panel-head h2 {
+    font-size: 1.02rem;
+    line-height: 1.1;
+    margin-right: 0;
+  }
+  .panel-body {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  /* the computers' rows of the setup fit across */
+  .bot-name {
+    min-width: 30px;
+  }
+  .bot-row .seg {
+    min-width: 0;
+  }
+  .bot-row .seg button {
+    padding: 4px 2px;
+    font-size: 0.86rem;
+  }
+  /* the action card: long labels wrap instead of running out of the card */
+  .action {
+    overflow-x: hidden;
+  }
+  .action .btn {
+    min-width: 0;
+    white-space: normal;
+  }
+  /* auction: the bids and Pass first, a bid of your own after them */
+  .auction .bid-own {
+    order: 1;
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 560px) {
+  /* the round buttons (whole board, log, sound) in a row beside the menu button, above the
+     players: at the bottom of the screen they lay under the action card */
+  .hud-top-btns {
+    padding-top: 2px;
+  }
+  .hud-top-btns .round-btn,
+  .side-btns .round-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+  }
+  .hud-top-btns .round-btn .ico,
+  .side-btns .round-btn .ico {
+    width: 20px;
+    height: 20px;
+  }
+  .side-btns {
+    top: calc(4px + var(--sat));
+    bottom: auto;
+    left: calc(41px + var(--sal));
+    right: auto;
+    flex-direction: row;
+    gap: 2px;
+  }
+  .side-btns .follow-btn span {
+    display: none;
+  }
+  /* "follow" takes the place of "whole board" while the player turns the camera */
+  .hud-free .side-btns [data-testid='btn-overview'] {
+    display: none;
+  }
+  /* a tip of the first games lies over the players for a moment, so the action card keeps its room */
+  .hud-bottom > .coach {
+    position: fixed;
+    z-index: 3;
+    left: calc(4px + var(--sal));
+    top: calc(42px + var(--sat));
+    width: 142px;
+    max-height: calc(100dvh - 48px - var(--sat));
+  }
+  /* auction: a slimmer card, so the bids and Pass are on screen together */
+  .auction .action-head {
+    flex-wrap: nowrap;
+  }
+  .auction .action-head > b {
+    font-size: 1rem;
+  }
+  .auction .field-tag {
+    min-height: 32px;
+  }
+  .auction .paddle {
+    min-width: 0;
+    min-height: 0;
+    margin-left: 16px;
+    padding: 2px 10px;
+  }
+  .auction .paddle small {
+    font-size: 0.62rem;
+  }
+  .auction-high {
+    font-size: 1rem;
+  }
+  .auction-leader {
+    font-size: 0.86rem;
+  }
+  .auction .price-hint {
+    font-size: 0.76rem;
+  }
+  .bid-row {
+    flex-wrap: nowrap;
+    gap: 4px;
+  }
+  .bid-row > .btn {
+    padding-left: 3px;
+    padding-right: 3px;
+  }
+}
