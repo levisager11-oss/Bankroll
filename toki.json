@@ -7,10 +7,12 @@
   "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
   "category": "strategy",
   "engine": "Three.js",
-  "version": "2.0.1",
-  "update_title": "A gentler first game",
+  "version": "2.0.2",
+  "update_title": "Faster and smoother on phones",
   "notes": [
-    "Your very first quick game now starts against easy computers, so it is a gentler start. From the second game on, the computers are normal again."
+    "The game opens much faster: the menu is there right away, and the 3D table fades in behind it a moment later. The menus and the table also use less battery.",
+    "New in Settings: Battery saver. It draws a calmer 30 frames a second with less detail, for long games on a phone.",
+    "In Toki's small window on a phone every button now fits on the screen: the bottom row of the title, the round buttons in a game and Pass in an auction."
   ],
   "cover_image": "cover.jpg",
   "screenshots": [

@@ -53,6 +53,31 @@ through a Cloudflare Durable Object.
 - **Tips** of the guided first games (`Session.checkTips`, `offerTip`): shown once each, the first time the
   situation comes up; `profile.tips` remembers them, Settings can turn them off (and on again from the start).
 
+## Start, speed and battery (2.0.2)
+
+- **The menus come first.** `main.tsx` renders the UI, then builds the 3D table with `BoardScene.create`
+  in small steps with pauses in between (about 40 ms of work at a time), so taps work while it is made.
+  three.js and the scene are their own file (`import('./three/scene')`; the vehicle pictures load it through
+  `core/thumbs.ts`). The wood pictures (`three/woodArt.ts`, no three.js) are made while that file downloads.
+  Textures are uploaded one at a time and shaders compile in the background (`compileAsync`) before the first
+  frame; the canvas fades in with it (`.stage-canvas.shown`).
+- The table can arrive after a game started: `stageReady` / `whenStage()` in `app.ts`. Screens that place the
+  camera list `stageReady` in their effects, and the event queue waits for it (`Animator.whenReady`), so no
+  move is missed. `stage.scene` can be null at any time before that.
+- **Frames.** The table draws only while something moves (as before). The lamp's shadow map is drawn again only
+  when something on the table changed: `invalidate()` (default) marks it, `invalidate(false)` is for camera-only
+  changes, and every tween step counts (`Tweens.version`). Anything that moves or removes a shadow-casting object
+  outside a tween must call `invalidate()`. `frameGap` / `pace` (`three/quality.ts`): the menus draw 30 frames a
+  second, phones and tablets (`pointer: coarse`) at most 60 in play, computers follow the screen.
+- **Battery saver** (`profile.batterySaver`, off by default; Settings and the in-game menu): 30 frames a second
+  (20 on the menus), pixel ratio at most 1.5 and the lowest quality level (`qualityState`). Drawing only.
+  The automatic steps down (`STEPS`) never go up again; with the saver off, the level they had reached is back.
+  Bankroll has no quality setting of its own, so there is nothing to lock while it is on.
+- The audio context is suspended while muted or in a hidden tab (`sfx.ts`).
+- **Toki's small box** (390x291 and 320x291 on a phone): the rules at the end of `styles.css`. Check it with
+  real taps (`page.touchscreen.tap` at a control's centre), English and German: title, settings, setup, a room,
+  the first minutes of a game with a tip and an auction.
+
 ## Toki
 
 Achievements and lists are in `toki.json` and `src/client/core/rewards.ts` (a test keeps them equal).
