@@ -69,7 +69,9 @@ export function detectGfx(r: THREE.WebGLRenderer): Gfx {
     }
   })();
   const base = {
-    high: { prStart: Math.min(dpr, 2.5), ringPx: touch ? 384 : 512, centerPx: touch ? 144 : 160, shadow: 2048, propTex: 1 },
+    // Phones stop at 2: above that the board costs much more battery for a difference that is hard
+    // to see on a small screen. Computers keep 2.5.
+    high: { prStart: Math.min(dpr, touch ? 2 : 2.5), ringPx: touch ? 384 : 512, centerPx: touch ? 144 : 160, shadow: 2048, propTex: 1 },
     medium: { prStart: floor, ringPx: 320, centerPx: 128, shadow: 2048, propTex: 1 },
     low: { prStart: floor, ringPx: 224, centerPx: 96, shadow: 1024, propTex: 0.5 },
   }[tier];
