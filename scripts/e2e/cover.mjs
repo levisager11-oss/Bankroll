@@ -20,6 +20,8 @@ await page.addInitScript(() => {
   localStorage.setItem('bankroll.profile', JSON.stringify({ v: 1, name: 'Kim', piece: 'sailboat', color: 'blue', dice: 'ocean', table: 'walnut', stats, seen: [], setup: { board: 'seaside', quick: true, levels: ['normal', 'normal', 'hard'] } }));
 });
 await page.goto(`${url}/?e2e=1`);
+// the 3D table is built after the menus are on screen
+await page.waitForFunction(() => window.__bankroll?.stageReady?.() ?? true, null, { timeout: 60000 });
 await page.waitForTimeout(800);
 const jpg = (name) => page.screenshot({ path: `${root}public/${name}`, type: 'jpeg', quality: 86 });
 mkdirSync(`${root}public/shots`, { recursive: true });

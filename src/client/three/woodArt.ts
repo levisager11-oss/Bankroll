@@ -199,14 +199,15 @@ export function wood(id: WoodId): HTMLCanvasElement {
  */
 export function woodSteps(): (() => void)[] {
   if (used) return [];
-  const steps = (['light', 'mid', 'dark', 'grain'] as const).filter((id) => !woodMade.has(id)).map((id) => () => void wood(id));
+  // (the materials may take the pictures meanwhile: a vehicle picture in the menus needs them)
+  const steps = (['light', 'mid', 'dark', 'grain'] as const).filter((id) => !woodMade.has(id)).map((id) => () => void (used || wood(id)));
   if (woodMade.has('table')) return steps;
   const data = new Uint8ClampedArray(TABLE_PX * TABLE_PX * 4);
   const bands = 4;
   const rows = TABLE_PX / bands;
   for (let k = 0; k < bands; k++)
     steps.push(() => {
-      if (woodMade.has('table')) return;
+      if (used || woodMade.has('table')) return;
       tableRows(data, k * rows, (k + 1) * rows);
       if (k === bands - 1) woodMade.set('table', pixelCanvas(TABLE_PX, TABLE_PX, data));
     });
