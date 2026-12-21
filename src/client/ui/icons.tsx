@@ -348,6 +348,13 @@ const ICONS = {
       <circle cx="17.3" cy="11.4" r="1.7" fill={B} />
     </>
   ),
+  battery: (
+    <>
+      <rect x="2.5" y="7" width="17" height="10" rx="2.2" fill={W} />
+      <path d="M19.5 10v4h1.6a.9.9 0 0 0 .9-.9v-2.2a.9.9 0 0 0-.9-.9z" fill={K} stroke-width="1.2" />
+      <rect x="5" y="9.5" width="7" height="5" rx="1" fill={G} stroke-width="1.4" />
+    </>
+  ),
   bulb: (
     <>
       <path d="M9 17.5h6M10 21h4" />

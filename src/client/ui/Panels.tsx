@@ -106,7 +106,7 @@ export function AuctionPanel(props: { s: Session; view: GameView }) {
               );
             })}
           </div>
-          <div class="action-row">
+          <div class="action-row bid-own">
             <input
               class="text-input bid-input"
               type="number"

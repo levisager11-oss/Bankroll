@@ -1,6 +1,6 @@
 // Root component: the current screen plus dialogs and toasts.
 import { useEffect } from 'preact/hooks';
-import { openModal, stage, toast, ui } from '../app';
+import { openModal, stage, stageReady, toast, ui } from '../app';
 import { useStore } from '../core/store';
 import { lang, t } from '../i18n/index';
 import { Game } from './Game';
@@ -12,11 +12,13 @@ export function App(props: { initialCode?: string }) {
   const u = useStore(ui);
   const l = useStore(lang);
   const tst = useStore(toast);
+  // the 3D table is built after the menus are on screen: place it again when it arrives
+  const ready3d = useStore(stageReady);
   useEffect(() => {
     const sc = stage.scene;
     if (!sc) return;
     sc.setLang(l);
-  }, [l]);
+  }, [l, ready3d]);
   useEffect(() => {
     const sc = stage.scene;
     if (!sc) return;
@@ -29,7 +31,7 @@ export function App(props: { initialCode?: string }) {
       sc.focusOverview(null);
     }
     sc.invalidate();
-  }, [u.screen]);
+  }, [u.screen, ready3d]);
   const close = () => openModal(null);
   const m = u.modal;
   return (

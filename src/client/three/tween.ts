@@ -23,6 +23,8 @@ interface Tween {
 export class Tweens {
   private list = new Set<Tween>();
   private waits = new Set<() => void>();
+  /** Counts every step a tween takes (something on the table moved: its shadow has to follow). */
+  version = 0;
 
   get active(): boolean {
     return this.list.size > 0;
@@ -32,6 +34,7 @@ export class Tweens {
   run(ms: number, fn: (t: number) => void, e: Ease = ease.inOut): Promise<void> {
     if (ms <= 0) {
       fn(1);
+      this.version++;
       return Promise.resolve();
     }
     return new Promise((resolve) => {
@@ -58,6 +61,7 @@ export class Tweens {
       if (tw.start < 0) tw.start = now;
       const raw = Math.min(1, (now - tw.start) / tw.dur);
       tw.fn(tw.ease(raw));
+      this.version++;
       if (raw >= 1) {
         this.list.delete(tw);
         tw.done();
@@ -69,6 +73,7 @@ export class Tweens {
   finishAll(): void {
     for (const tw of [...this.list]) {
       tw.fn(1);
+      this.version++;
       this.list.delete(tw);
       tw.done();
     }

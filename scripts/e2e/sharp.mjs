@@ -25,6 +25,7 @@ async function one(board) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   await page.goto(`${url}/?e2e=1${query}`);
+  await page.waitForFunction(() => window.__bankroll?.stageReady?.() ?? true, null, { timeout: 60000 });
   await page.waitForTimeout(500);
   await page.click('[data-testid=btn-play-computers]');
   await page.locator('[data-testid="board-seg"] button').nth(board === 'big' ? 0 : 1).click();

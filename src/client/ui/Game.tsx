@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { boardOf, currentPlayer, fieldDef, marketNow, playerById, seasonOf, seasonUntil, snowedIn } from '../../engine/rules';
 import type { GameView, PlayerState } from '../../engine/types';
-import { go, openModal, profile, setProfile, stage, ui } from '../app';
+import { go, openModal, profile, setProfile, stage, stageReady, ui } from '../app';
 import { PLAYER_COLORS } from '../core/colors';
 import { NO_STORE, useStore } from '../core/store';
 import { current, setSession, type Session } from '../game/session';
@@ -24,6 +24,8 @@ export function Game() {
   const topRef = useRef<HTMLDivElement>(null);
   const botRef = useRef<HTMLDivElement>(null);
   const [free, setFree] = useState(false);
+  // the 3D table may arrive after the game started (it is built after the menus): set it up then
+  const ready3d = useStore(stageReady);
 
   // camera free area = the screen minus the HUD
   useLayoutEffect(() => {
@@ -56,7 +58,7 @@ export function Game() {
       ro.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [s]);
+  }, [s, ready3d]);
 
   useEffect(() => {
     const sc = stage.scene;
@@ -74,7 +76,7 @@ export function Game() {
       sc.rig.onModeChange = prev;
       sc.onFieldTap = () => {};
     };
-  }, []);
+  }, [ready3d]);
 
   const view = s?.view ?? null;
   const display = s?.display ?? null;
@@ -87,7 +89,7 @@ export function Game() {
   const decisionField = ready && ph && (ph.kind === 'buy' || ph.kind === 'auction') ? ph.field : null;
   useEffect(() => {
     stage.scene?.setHighlight(deedField ?? decisionField);
-  }, [deedField, decisionField]);
+  }, [deedField, decisionField, ready3d]);
 
   // when a decision of mine shows up, look at it (and explain it the first times)
   const myTurnKey = ready && view && me ? `${view.seq}:${ph?.kind}` : '';
@@ -102,7 +104,7 @@ export function Game() {
       const p = playerById(view, me);
       if (p && !p.bankrupt && (ph?.kind === 'roll' || ph?.kind === 'endTurn')) sc.focusField(p.position);
     }
-  }, [myTurnKey]);
+  }, [myTurnKey, ready3d]);
 
   if (!s) return null;
   if (s.fatal) {
@@ -137,7 +139,7 @@ export function Game() {
   }
   const over = ready && view.phase.kind === 'gameOver';
   return (
-    <div class="hud">
+    <div class={`hud ${free ? 'hud-free' : ''}`}>
       <div class="hud-top" ref={topRef}>
         <PlayersStrip s={s} view={display} />
         <div class="hud-top-btns">

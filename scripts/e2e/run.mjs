@@ -101,6 +101,8 @@ async function waitReady(page, ms = 30000) {
 
 async function startLocal(page, { board = 'compact', bots = 1, ending = '12', speedFast = true } = {}) {
   await page.goto(`${url}/?e2e=1`);
+  // the 3D table is built after the menus are on screen
+  await page.waitForFunction(() => window.__bankroll?.stageReady?.() ?? true, null, { timeout: 60000 });
   await page.waitForTimeout(400);
   await click(page, 'btn-play-computers');
   await click(page, `board-${board}`);
@@ -214,6 +216,7 @@ async function menus(size, lang) {
   const { ctx, page } = await newPage(size, lang);
   const n = (x) => `${lang}-${x}`;
   await page.goto(`${url}/?e2e=1`);
+  await page.waitForFunction(() => window.__bankroll?.stageReady?.() ?? true, null, { timeout: 60000 });
   await page.waitForTimeout(1200);
   await shot(page, size, n('title'));
   await click(page, 'btn-play-computers');
@@ -464,12 +467,14 @@ async function online(size) {
   const b = await ctxB.newPage();
   for (const p of [a, b]) p.on('pageerror', (e) => problems.push(`[online] pageerror: ${e.message}`));
   await a.goto(`${url}/?e2e=1`);
+  await a.waitForFunction(() => window.__bankroll?.stageReady?.() ?? true, null, { timeout: 60000 });
   await a.waitForTimeout(400);
   await click(a, 'btn-play-online');
   await click(a, 'btn-create-room');
   await a.waitForTimeout(500);
   const code = (await tid(a, 'room-code').textContent()).trim();
   await b.goto(`${url}/?e2e=1&room=${code}`);
+  await b.waitForFunction(() => window.__bankroll?.stageReady?.() ?? true, null, { timeout: 60000 });
   await b.waitForTimeout(1200);
   await shot(b, size, 'online-guest-lobby');
   await shot(a, size, 'online-host-lobby');

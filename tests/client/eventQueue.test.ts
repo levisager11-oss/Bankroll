@@ -107,3 +107,27 @@ describe('event queue', () => {
     expect(q.display).toEqual(ups.at(-1)!.view);
   });
 });
+
+describe('event queue waiting for the 3D table', () => {
+  it('holds updates while the animator is not ready and then plays all of them in order', async () => {
+    const ups = updates(12);
+    const anim = new FakeAnimator() as FakeAnimator & { whenReady?: () => Promise<void> | undefined };
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let ready = false;
+    anim.whenReady = () => (ready ? undefined : gate);
+    const q = new EventQueue(anim);
+    q.push({ view: ups[0].view, events: [] });
+    for (const u of ups.slice(1)) q.push(u);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(anim.played).toEqual([]);
+    expect(q.busy).toBe(true);
+    // the screen still shows the first view (nothing was applied yet)
+    expect(q.display).toEqual(ups[0].view);
+    ready = true;
+    open();
+    await idle(q);
+    expect(anim.played).toEqual(ups.slice(1).flatMap((u) => u.events.map((e) => e.t)));
+    expect(anim.renders.at(-1)!.v).toEqual(ups.at(-1)!.view);
+  });
+});

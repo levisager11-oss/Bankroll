@@ -391,6 +391,8 @@ export const en = {
   gotIt: 'Got it',
   tipsOff: 'No more tips',
   showTips: 'Show tips while playing',
+  batterySaver: 'Battery saver',
+  batterySaverHint: 'Calmer 30 frames a second and less detail, for long games on a phone.',
   collectionHint: 'Earn new vehicles, dice and tables by playing. Everyone at an online table sees them.',
   vehicles: 'Vehicles',
   diceLooks: 'Dice',

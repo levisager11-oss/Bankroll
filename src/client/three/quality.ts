@@ -75,3 +75,58 @@ export function detectGfx(r: THREE.WebGLRenderer): Gfx {
   }[tier];
   return { tier, dpr, prFloor: floor, maxTex, gpu, ...base };
 }
+
+/** What to give up, in this order, when frames stay slow: shadow detail and extras first. */
+export const STEPS = ['shadowRes', 'propShadows', 'shadows', 'resolution'] as const;
+
+/** Highest pixel ratio of the battery saver. */
+export const SAVER_PIXEL_RATIO = 1.5;
+
+export interface QualityState {
+  /** Size of the lamp's shadow map. */
+  shadowMap: number;
+  /** The props around the board cast shadows. */
+  propShadows: boolean;
+  /** Shadows at all. */
+  shadows: boolean;
+  pixelRatio: number;
+}
+
+/**
+ * The drawing settings after `steps` automatic steps down (0 to STEPS.length). The battery saver
+ * is always the lowest level, with a pixel ratio of at most 1.5; turned off again, the device is
+ * back at the level the automatic steps had reached.
+ */
+export function qualityState(g: Pick<Gfx, 'shadow' | 'prStart' | 'prFloor'>, steps: number, saver: boolean): QualityState {
+  const n = saver ? STEPS.length : Math.max(0, Math.min(STEPS.length, steps));
+  return {
+    shadowMap: n >= 1 ? Math.min(1024, g.shadow) : g.shadow,
+    propShadows: n < 2,
+    shadows: n < 3,
+    pixelRatio: saver ? Math.min(g.prFloor, SAVER_PIXEL_RATIO) : n >= 4 ? g.prFloor : g.prStart,
+  };
+}
+
+/**
+ * Milliseconds from one drawn frame to the next (0 = every refresh of the screen). The menus
+ * (only the slow turn of the table behind them) draw 30 frames a second, the battery saver 30 in
+ * play and 20 on the menus, phones and tablets at most 60 in play; computers follow the screen.
+ */
+export function frameGap(o: { menu: boolean; saver: boolean; touch: boolean }): number {
+  if (o.saver) return 1000 / (o.menu ? 20 : 30);
+  if (o.menu) return 1000 / 30;
+  if (o.touch) return 1000 / 60;
+  return 0;
+}
+
+/**
+ * Frame pacing: whether a screen refresh at `now` should be drawn, and when the next one may be.
+ * `due` advances in steps of `gap`, so a 90 Hz screen capped at 60 still averages 60 frames.
+ * `last` = 0 means nothing was drawn just before (the first frame is always drawn at once).
+ */
+export function pace(now: number, last: number, due: number, gap: number): { draw: boolean; due: number } {
+  if (!last || gap <= 0) return { draw: true, due: now + gap };
+  if (now < due - 2) return { draw: false, due };
+  // more than a whole gap late (a slow frame): start again from now rather than catch up
+  return { draw: true, due: now - due > gap ? now + gap : due + gap };
+}

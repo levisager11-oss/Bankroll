@@ -51,6 +51,7 @@ export function applyProfile(): void {
   if (langStore.value !== l) langStore.set(l);
   document.documentElement.lang = l;
   setMuted(!p.sound);
+  stage.scene?.setSaver(p.batterySaver);
 }
 
 /** Short messages at the top of the screen. */
@@ -63,7 +64,23 @@ export function showToast(text: string, ms = 2600): void {
 }
 
 export const stage: { scene: BoardScene | null; failed: boolean } = { scene: null, failed: false };
+/**
+ * True once the 3D table is built (or could not be): it is made after the menus are on screen,
+ * so screens that place the camera listen to this and do it again when the table arrives.
+ */
 export const stageReady = new Store(false);
+
+/** Resolves when the 3D table is built or failed (at once if it already is). */
+export function whenStage(): Promise<void> {
+  if (stageReady.value) return Promise.resolve();
+  return new Promise((resolve) => {
+    const off = stageReady.subscribe(() => {
+      if (!stageReady.value) return;
+      off();
+      resolve();
+    });
+  });
+}
 
 export function reducedMotion(): boolean {
   try {
