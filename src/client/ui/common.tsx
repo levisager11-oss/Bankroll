@@ -9,7 +9,7 @@ import { PLAYER_COLORS } from '../core/colors';
 import { useStore } from '../core/store';
 import { money, t } from '../i18n/index';
 import { play } from '../audio/sfx';
-import { thumb, thumbsVersion } from '../three/thumbs';
+import { thumb, thumbsVersion } from '../core/thumbs';
 
 export function Btn(props: {
   children: ComponentChildren;
@@ -64,10 +64,13 @@ export function Seg<T extends string | number>(props: { value: T; options: { val
   );
 }
 
-export function Toggle(props: { checked: boolean; onChange: (v: boolean) => void; label: ComponentChildren; disabled?: boolean; testid?: string }) {
+export function Toggle(props: { checked: boolean; onChange: (v: boolean) => void; label: ComponentChildren; hint?: ComponentChildren; disabled?: boolean; testid?: string }) {
   return (
     <label class={`toggle ${props.disabled ? 'toggle-off' : ''}`} data-testid={props.testid}>
-      <span class="toggle-label">{props.label}</span>
+      <span class="toggle-label">
+        {props.label}
+        {props.hint && <small class="toggle-hint">{props.hint}</small>}
+      </span>
       <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange((e.currentTarget as HTMLInputElement).checked)} />
       <span class="toggle-track" aria-hidden="true">
         <span class="toggle-knob" />

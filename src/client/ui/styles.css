@@ -105,6 +105,17 @@ textarea {
   height: 100%;
   touch-action: none;
   outline: none;
+  /* the table is built after the menus are on screen: it fades in with its first frame */
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+}
+.stage-canvas.shown {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-canvas {
+    transition: none;
+  }
 }
 #app {
   position: fixed;
@@ -456,8 +467,18 @@ b {
   flex: 1;
   font-weight: 800;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+/* one line under the label that says what the switch does */
+.toggle-hint {
+  flex-basis: 100%;
+  margin-top: -3px;
+  font-weight: 500;
+  font-size: 0.86rem;
+  line-height: 1.25;
+  color: var(--ink2);
 }
 .toggle input {
   position: absolute;

@@ -71,6 +71,8 @@ export interface Profile {
   tips: string[];
   /** Show tips while playing. */
   showTips: boolean;
+  /** Battery saver: the 3D table draws 30 frames a second with less detail (drawing only, never the game). */
+  batterySaver: boolean;
   /** Looks and pieces the player was already told about (so "new!" shows once). */
   seen: string[];
 }
@@ -127,6 +129,7 @@ export function defaultProfile(): Profile {
     table: 'oak',
     tips: [],
     showTips: true,
+    batterySaver: false,
     seen: [],
   };
 }
@@ -198,6 +201,7 @@ export function parseProfile(raw: string | null): Profile {
     table: pick(o.table, TABLE_LOOKS, 'oak'),
     tips: idList(o.tips, 40),
     showTips: typeof o.showTips === 'boolean' ? o.showTips : true,
+    batterySaver: o.batterySaver === true,
     seen: idList(o.seen, 40),
   };
 }

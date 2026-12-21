@@ -8,7 +8,7 @@ import { loadSave } from '../core/save';
 import { tokiEvent } from '../core/toki';
 import { isUnlocked, lookKey, LOOKS, progress, type Look, type Need } from '../core/looks';
 import { useEffect } from 'preact/hooks';
-import { stage } from '../app';
+import { stage, stageReady } from '../app';
 import type { DiceLook, TableLook } from '../../host/protocol';
 import type { PieceId } from '../../engine/types';
 import { PieceImg } from './common';
@@ -153,12 +153,13 @@ export function Setup() {
       return { ...x, speed: speed ?? x.speed, setup: { ...x.setup, ...keep, quick: quick ?? x.setup.quick } };
     });
   // show the chosen board on the table behind the menu
+  const ready3d = useStore(stageReady);
   useEffect(() => {
     const sc = stage.scene;
     if (!sc || sc.boardId === su.board) return;
     sc.setBoard(su.board, lang.value, su.jackpot);
     sc.focusOverview(null, true);
-  }, [su.board]);
+  }, [su.board, ready3d]);
   const saveLevels = (l: BotLevel[]) => {
     setLevels(l);
     setProfile((x) => ({ ...x, setup: { ...x.setup, levels: l } }));
@@ -247,7 +248,7 @@ export function Settings() {
   );
 }
 
-/** Language, sound and speed (also in the in-game menu). */
+/** Language, sound, tips, battery saver and speed (also in the in-game menu). */
 export function GeneralSettings(props: { onSpeed?: (s: 'slow' | 'normal' | 'fast') => void }) {
   const p = useStore(profile);
   return (
@@ -278,6 +279,17 @@ export function GeneralSettings(props: { onSpeed?: (s: 'slow' | 'normal' | 'fast
           </>
         }
         testid="toggle-tips"
+      />
+      <Toggle
+        checked={p.batterySaver}
+        onChange={(batterySaver) => setProfile((x) => ({ ...x, batterySaver }))}
+        label={
+          <>
+            <Icon name="battery" size={20} /> {t('batterySaver')}
+          </>
+        }
+        hint={t('batterySaverHint')}
+        testid="toggle-battery"
       />
       <Field label={t('speed')}>
         <Seg

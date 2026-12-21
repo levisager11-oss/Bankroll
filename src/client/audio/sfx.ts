@@ -8,7 +8,24 @@ let noiseBuf: AudioBuffer | null = null;
 export function setMuted(m: boolean): void {
   muted = m;
   if (master && ctx) master.gain.setTargetAtTime(m ? 0 : 0.7, ctx.currentTime, 0.02);
+  idle();
 }
+
+/**
+ * The audio context only runs while sounds can play: muted or in a hidden tab it is suspended
+ * (a running context keeps the phone's audio hardware busy even in silence).
+ */
+function idle(): void {
+  if (!ctx) return;
+  try {
+    if (muted || document.hidden) {
+      if (ctx.state === 'running') void ctx.suspend().catch(() => {});
+    } else if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
+  } catch {
+    // ignore
+  }
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', idle);
 
 /** Call from a user gesture (first tap). */
 export function unlockAudio(): void {
@@ -26,7 +43,8 @@ export function unlockAudio(): void {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') void ctx.resume();
+    if (ctx.state === 'suspended' && !muted) void ctx.resume();
+    else if (muted) idle();
   } catch {
     ctx = null;
   }

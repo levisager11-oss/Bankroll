@@ -1,5 +1,6 @@
 // The 3D table: renderer, light, the printed board, pieces, buildings, dice and decks.
 // Renders only when something changes or moves; pauses when hidden; survives a lost context.
+// Built in small steps (BoardScene.create) so the menus can be used while it is being made.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getBoard } from '../../engine/boards';
@@ -13,13 +14,14 @@ import { deckSpots, drawCenter, drawRing, FONT, printLayout, ringUV, type DeckSp
 import { GameNight, MIN_PITCH } from './gameNight';
 import { boardGeo, fieldAt, fieldPoint, travelYaw, type BoardGeo } from './layout';
 import { canvasTexture, materials, PaintedTexture, releaseTexture, restoreTextures } from './materials';
+import { woodSteps } from './woodArt';
 import { DIE_SIZE, deckFaceTexture, dieMaterial, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, makePiece, makeShop, makeTower } from './models';
 import { snowedIn } from '../../engine/rules';
 import type { DiceLook, TableLook } from '../../host/protocol';
 
 /** Tints of the table's wood for each table look. */
 const TABLE_TINT: Record<TableLook, number> = { oak: 0xd8c2a8, walnut: 0x8a6650, cherry: 0xd48a6c, mint: 0x9fcfb4, midnight: 0x7d8bb8 };
-import { detectGfx, lowMemory, type Gfx, type Tier } from './quality';
+import { detectGfx, frameGap, lowMemory, pace, qualityState, STEPS, type Gfx, type Tier } from './quality';
 import { ease, Tweens } from './tween';
 
 const BOARD_H = 0.08;
@@ -35,8 +37,13 @@ interface Print {
   centerMat: THREE.MeshStandardMaterial;
 }
 
-/** What to give up, in this order, when frames stay slow: shadow detail and extras first. */
-const STEPS = ['shadowRes', 'propShadows', 'shadows', 'resolution'] as const;
+/** What the scene starts with (BoardScene.create). */
+export interface StageInit {
+  board: BoardId;
+  lang: Lang;
+  jackpot: boolean;
+  saver: boolean;
+}
 
 interface PieceObj {
   id: string;
@@ -54,8 +61,20 @@ export class BoardScene {
   readonly rig = new CameraRig();
   readonly tweens = new Tweens();
   private raf = 0;
-  private last = 0;
+  /** Time of the last frame drawn (0 = nothing moved just before), and when the next may be drawn. */
+  private lastDraw = 0;
+  private due = 0;
   private lost = false;
+  /** False until create() has built everything: nothing is drawn before. */
+  private ready = false;
+  private shown = false;
+  /** Battery saver: 30 frames a second, the lowest quality (see qualityState). */
+  private saver = false;
+  private touch: MediaQueryList | null = null;
+  /** The lamp's shadow is drawn again only when something on the table moved or changed. */
+  private shadowsDirty = true;
+  private shadowVersion = -1;
+  private nightSize = 0;
   private disposed = false;
   private tier: Tier;
   private gfx: Gfx;
@@ -91,7 +110,69 @@ export class BoardScene {
   focusPlayer: string | null = null;
   reducedMotion = false;
 
-  constructor(private host: HTMLElement) {
+  /**
+   * Build the table in small steps with `pause()` in between (the menus stay usable while it is
+   * made), upload the textures one by one and let the shaders compile without blocking. The
+   * picture fades in with its first frame.
+   */
+  static async create(host: HTMLElement, init: StageInit, pause: () => Promise<void>): Promise<BoardScene> {
+    const sc = new BoardScene(host);
+    sc.saver = init.saver;
+    sc.lang = init.lang;
+    for (const step of woodSteps()) {
+      await pause();
+      step();
+    }
+    await pause();
+    sc.makeEnvironment();
+    await pause();
+    sc.night = new GameNight(sc.gfx.propTex, sc.renderer.capabilities.getMaxAnisotropy(), sc.lang);
+    sc.scene.add(sc.night.group);
+    await pause();
+    sc.geo = boardGeo(getBoard(init.board).size);
+    sc.night.build(sc.geo.S);
+    sc.nightSize = sc.geo.S;
+    await pause();
+    sc.setBoard(init.board, init.lang, init.jackpot);
+    sc.applyQuality();
+    sc.focusOverview(null, true);
+    sc.resize();
+    for (const tex of sc.sceneTextures()) {
+      await pause();
+      sc.renderer.initTexture(tex);
+    }
+    await pause();
+    try {
+      await sc.renderer.compileAsync(sc.scene, sc.rig.camera);
+    } catch {
+      // compiled on the first frame instead
+    }
+    // Browsers that cannot compile shaders in the background wait for each one on first use:
+    // wait for them one at a time here instead of all at once in the first frame.
+    for (const prog of sc.renderer.info.programs ?? []) {
+      await pause();
+      (prog as { getUniforms?: () => unknown }).getUniforms?.();
+    }
+    sc.ready = true;
+    sc.settleUntil = performance.now() + 4000;
+    sc.invalidate();
+    return sc;
+  }
+
+  /** Every texture the table uses (to upload them one at a time before the first frame). */
+  private sceneTextures(): THREE.Texture[] {
+    const out = new Set<THREE.Texture>();
+    this.scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) {
+        const map = (x as THREE.MeshStandardMaterial).map;
+        if (map && !(map as THREE.Texture & { isRenderTargetTexture?: boolean }).isRenderTargetTexture) out.add(map);
+      }
+    });
+    return [...out];
+  }
+
+  private constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: !lowMemory(), powerPreference: 'high-performance', alpha: false });
     this.gfx = detectGfx(this.renderer);
     this.tier = this.gfx.tier;
@@ -102,6 +183,12 @@ export class BoardScene {
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    try {
+      this.touch = matchMedia('(pointer: coarse)');
+    } catch {
+      this.touch = null;
+    }
     const canvas = this.renderer.domElement;
     canvas.className = 'stage-canvas';
     host.appendChild(canvas);
@@ -109,8 +196,8 @@ export class BoardScene {
     this.highlight = this.makeHighlight();
     this.scene.add(this.boardGroup);
     this.rig.minPitch = MIN_PITCH;
-    this.rig.onModeChange = () => this.invalidate();
-    this.rig.attach(canvas, (x, y) => this.tap(x, y), () => this.invalidate());
+    this.rig.onModeChange = () => this.invalidate(false);
+    this.rig.attach(canvas, (x, y) => this.tap(x, y), () => this.invalidate(false));
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
@@ -121,7 +208,7 @@ export class BoardScene {
       // the big prints gave their pixels back after upload: draw them again
       restoreTextures();
       this.redrawPrint();
-      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowsDirty = true;
       this.settleUntil = performance.now() + 4000;
       this.invalidate();
     });
@@ -159,15 +246,20 @@ export class BoardScene {
     };
   }
 
+  /** The soft reflections of a room (rendered once on the GPU). */
+  private makeEnvironment(): void {
+    const s = this.scene;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    s.environmentIntensity = 0.22;
+    pmrem.dispose();
+  }
+
   private setupWorld(): void {
     const s = this.scene;
     // a dim room: the lamp over the table is the only real light
     s.background = new THREE.Color(0x0c0806);
     s.fog = new THREE.Fog(0x0c0806, 30, 80);
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    s.environmentIntensity = 0.22;
-    pmrem.dispose();
     s.add(new THREE.HemisphereLight(0xffe3c4, 0x2a1a10, 0.42));
     // the lamp: a warm pool over the board that falls off towards the table's edge
     const sun = new THREE.SpotLight(0xffe7c4, 3.3, 0, 0.8, 0.4, 0);
@@ -186,8 +278,6 @@ export class BoardScene {
     const fill = new THREE.DirectionalLight(0xb9ccff, 0.16);
     fill.position.set(8, 6, -12);
     s.add(fill);
-    this.night = new GameNight(this.gfx.propTex, this.renderer.capabilities.getMaxAnisotropy(), this.lang);
-    s.add(this.night.group);
     s.add(this.rig.camera);
     this.rig.camera.add(this.makeVignette());
   }
@@ -255,9 +345,14 @@ export class BoardScene {
     this.geo = boardGeo(getBoard(id).size);
     this.rig.boardSize = this.geo.S;
     this.aimLamp();
-    if (sizeChanged) this.night.build(this.geo.S);
+    if (sizeChanged && this.nightSize !== this.geo.S) {
+      this.night.build(this.geo.S);
+      this.nightSize = this.geo.S;
+    }
+    const print = this.print;
     if (changed) this.buildBoardMesh();
-    this.redrawPrint();
+    // a new print (and new decks) were just drawn for this board and language
+    if (this.print === print) this.redrawPrint();
     this.invalidate();
   }
 
@@ -289,7 +384,7 @@ export class BoardScene {
     const layout = printLayout(this.geo, this.gfx.ringPx, this.gfx.centerPx, Math.min(this.gfx.maxTex, 8192));
     const aniso = this.renderer.capabilities.getMaxAnisotropy();
     const ring = new PaintedTexture(layout.ringW, layout.ringH, (c) => drawRing(c, layout, this.boardId, this.lang, this.jackpot), { anisotropy: aniso });
-    const center = new PaintedTexture(layout.centerPx, layout.centerPx, (c) => drawCenter(c, layout, this.lang), { anisotropy: aniso });
+    const center = new PaintedTexture(layout.centerPx, layout.centerPx, (c) => drawCenter(c, layout, this.lang, this.boardId), { anisotropy: aniso });
     return {
       layout,
       ring,
@@ -685,13 +780,13 @@ export class BoardScene {
     const len = Math.hypot(x, z) || 1;
     const inward = Math.min(len * 0.5, this.rig.portrait ? 0.9 : 0.7);
     this.rig.lookAt(x - (x / len) * inward, z - (z / len) * inward, r, f.rot, 0.98, instant);
-    this.invalidate();
+    this.invalidate(false);
   }
 
   focusOverview(yawField: number | null = null, instant = false): void {
     const f = yawField !== null ? this.geo.fields[yawField] : null;
     this.rig.lookAt(0, 0, this.geo.S * 0.56, f ? f.rot : 0, 1.05, instant);
-    this.invalidate();
+    this.invalidate(false);
   }
 
   // ---------- animations ----------
@@ -774,6 +869,7 @@ export class BoardScene {
       });
       obj.group.rotation.z = 0;
       obj.field = to;
+      this.invalidate();
     } finally {
       obj.busy = false;
     }
@@ -818,6 +914,8 @@ export class BoardScene {
       );
     });
     await Promise.all(anims);
+    // the dice lie still now (or jumped there at once): their shadows too
+    this.invalidate();
   }
 
   /** Lift the top card of a deck and turn it over. */
@@ -840,6 +938,8 @@ export class BoardScene {
       });
     });
     this.boardGroup.remove(card);
+    // its shadow goes with it
+    this.invalidate();
   }
 
   /** A little pop when a building appears. */
@@ -858,6 +958,7 @@ export class BoardScene {
       obj.group.position.y = y0 + Math.abs(Math.sin(t * Math.PI * 2)) * 0.25 * (1 - t);
     });
     obj.group.position.y = y0;
+    this.invalidate();
   }
 
   piecePositionField(pid: string): number | null {
@@ -893,23 +994,56 @@ export class BoardScene {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.rig.resize(w, h);
-    this.invalidate();
+    this.invalidate(false);
   }
 
-  invalidate(): void {
-    if (this.raf || this.disposed) return;
+  /**
+   * Draw a frame soon. `changed` = something on the table changed (not only the camera), so the
+   * lamp's shadow is drawn again too.
+   */
+  invalidate(changed = true): void {
+    if (changed) this.shadowsDirty = true;
+    if (this.raf || this.disposed || !this.ready) return;
     this.raf = requestAnimationFrame(this.loop);
+  }
+
+  /** Battery saver on or off (see qualityState and frameGap). */
+  setSaver(on: boolean): void {
+    if (on === this.saver) return;
+    this.saver = on;
+    this.frameTimes = [];
+    this.busyFrames = 0;
+    this.settleUntil = performance.now() + 1500;
+    if (this.ready) this.applyQuality();
+  }
+
+  get batterySaver(): boolean {
+    return this.saver;
+  }
+
+  /** Milliseconds between frames right now (0 = every refresh of the screen). */
+  frameGap(): number {
+    return frameGap({ menu: this.rig.idleSpin, saver: this.saver, touch: !!this.touch?.matches });
   }
 
   private loop = (now: number): void => {
     this.raf = 0;
-    if (this.lost || document.hidden) return;
-    const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : 0.016;
-    const prev = this.last;
-    this.last = now;
+    if (this.lost || document.hidden || !this.ready) return;
+    const gap = this.frameGap();
+    const p = pace(now, this.lastDraw, this.due, gap);
+    this.due = p.due;
+    if (!p.draw) {
+      // too early for the frame rate we keep: wait for the next refresh of the screen
+      this.raf = requestAnimationFrame(this.loop);
+      return;
+    }
+    const prev = this.lastDraw;
+    const dt = prev ? Math.min(0.1, (now - prev) / 1000) : 0.016;
+    this.lastDraw = now;
+    const spinning = now < this.spinUntil;
     this.tweens.tick(now);
     const moving = this.rig.update(dt);
-    if (now < this.spinUntil) {
+    if (spinning) {
       for (const p of this.pieces.values()) {
         if (p.piece !== 'helicopter') continue;
         for (const s of p.group.userData.spinners as THREE.Object3D[]) {
@@ -918,16 +1052,26 @@ export class BoardScene {
         }
       }
     }
+    // the shadow map only when something on the table moved: the camera alone never changes it
+    if (this.shadowsDirty || spinning || this.tweens.version !== this.shadowVersion) {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.shadowsDirty = false;
+      this.shadowVersion = this.tweens.version;
+    }
     // the board never fogs; the table's far edge a little, the room fades to black
     const fog = this.scene.fog as THREE.Fog;
     fog.near = this.rig.distance + this.geo.S * 0.8;
     fog.far = fog.near + 34 + this.geo.S;
     this.renderer.render(this.scene, this.rig.camera);
+    if (!this.shown) {
+      this.shown = true;
+      this.renderer.domElement.classList.add('shown');
+    }
     const busy = this.tweens.active || moving || now < this.spinUntil;
-    if (busy && prev && now - prev < 200) this.watchFrame(now - prev, now);
+    if (busy && prev && now - prev < 200) this.watchFrame(now - prev, now, gap);
     if (busy) this.raf = requestAnimationFrame(this.loop);
     else {
-      this.last = 0;
+      this.lastDraw = 0;
       this.busyFrames = 0;
     }
   };
@@ -935,51 +1079,51 @@ export class BoardScene {
   /**
    * Step quality down if frames stay slow while something moves. Never during the first seconds
    * (shaders compile, textures upload), never on the first frames of a movement, and never below
-   * a pixel ratio that still looks sharp: shadow detail and extras go first.
+   * a pixel ratio that still looks sharp: shadow detail and extras go first. "Slow" is measured
+   * against the frame rate kept on purpose (menus and the battery saver draw fewer frames), and
+   * the battery saver is already the lowest level.
    */
-  private watchFrame(ms: number, now: number): void {
-    if (now < this.settleUntil || ++this.busyFrames < 10) return;
+  private watchFrame(ms: number, now: number, gap: number): void {
+    if (this.saver || now < this.settleUntil || ++this.busyFrames < 10) return;
     this.frameTimes.push(ms);
     if (this.frameTimes.length < 60) return;
     const sorted = [...this.frameTimes].sort((a, b) => a - b);
     this.frameTimes = [];
     // the median: one hitch (a garbage collection, a texture upload) is not a slow device
-    if (sorted[sorted.length >> 1] < 34) return;
+    if (sorted[sorted.length >> 1] < Math.max(34, gap + 17)) return;
+    const key = (n: number) => JSON.stringify(qualityState(this.gfx, n, false));
+    const before = key(this.stepIndex);
     while (this.stepIndex < STEPS.length) {
-      const step = STEPS[this.stepIndex++];
-      if (this.applyStep(step)) break;
+      this.stepIndex++;
+      if (key(this.stepIndex) !== before) break;
     }
+    this.applyQuality();
     this.settleUntil = now + 1500;
   }
 
-  /** Apply one step down; false if it changes nothing on this device. */
-  private applyStep(step: (typeof STEPS)[number]): boolean {
+  /** Set shadows and resolution from the automatic steps taken so far and the battery saver. */
+  private applyQuality(): void {
+    const q = qualityState(this.gfx, this.stepIndex, this.saver);
     const sh = this.sun.shadow;
-    if (step === 'shadowRes') {
-      if (sh.mapSize.x <= 1024) return false;
-      sh.mapSize.set(1024, 1024);
+    if (sh.mapSize.x !== q.shadowMap) {
+      sh.mapSize.set(q.shadowMap, q.shadowMap);
       sh.map?.dispose();
       sh.map = null;
-      return true;
     }
-    if (step === 'propShadows') {
-      this.night.setShadows(false);
-      return true;
-    }
-    if (step === 'shadows') {
-      this.renderer.shadowMap.enabled = false;
+    this.night.setShadows(q.propShadows);
+    if (this.renderer.shadowMap.enabled !== q.shadows) {
+      this.renderer.shadowMap.enabled = q.shadows;
       this.scene.traverse((o) => {
         const m = (o as THREE.Mesh).material;
         for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true;
       });
-      this.tier = 'low';
-      return true;
     }
-    const pr = this.renderer.getPixelRatio();
-    if (pr <= this.gfx.prFloor) return false;
-    this.renderer.setPixelRatio(this.gfx.prFloor);
-    this.resize();
-    return true;
+    this.tier = q.shadows ? this.gfx.tier : 'low';
+    if (Math.abs(this.renderer.getPixelRatio() - q.pixelRatio) > 1e-3) {
+      this.renderer.setPixelRatio(q.pixelRatio);
+      this.resize();
+    }
+    this.invalidate();
   }
 
   dispose(): void {

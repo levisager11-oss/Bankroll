@@ -393,6 +393,8 @@ export const de: Record<keyof typeof en, string> = {
   gotIt: 'Verstanden',
   tipsOff: 'Keine Tipps mehr',
   showTips: 'Tipps beim Spielen zeigen',
+  batterySaver: 'Akkusparmodus',
+  batterySaverHint: 'Ruhigere 30 Bilder pro Sekunde und weniger Details, für lange Runden am Handy.',
   collectionHint: 'Neue Fahrzeuge, Würfel und Tische verdienst du dir beim Spielen. Alle an einem Online-Tisch sehen sie.',
   vehicles: 'Fahrzeuge',
   diceLooks: 'Würfel',

@@ -2,7 +2,7 @@
 import { boardOf, fieldDef } from '../../engine/rules';
 import type { GameEvent, GameView } from '../../engine/types';
 import { play } from '../audio/sfx';
-import { reducedMotion, stage } from '../app';
+import { reducedMotion, stage, stageReady, whenStage } from '../app';
 import type { Animator, PlayInfo } from '../core/eventQueue';
 import { cardText, districtName, fieldTitle, money, t, lang } from '../i18n/index';
 import type { Session } from './session';
@@ -24,6 +24,11 @@ export class SceneAnimator implements Animator {
   cancel(): void {
     stage.scene?.tweens.finishAll();
     this.s.card = null;
+  }
+
+  /** A game started before the 3D table was built waits for it, so no move is missed. */
+  whenReady(): Promise<void> | undefined {
+    return stageReady.value ? undefined : whenStage();
   }
 
   async play(e: GameEvent, d: GameView, info: PlayInfo): Promise<void> {

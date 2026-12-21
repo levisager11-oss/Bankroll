@@ -24,6 +24,8 @@ export interface Animator {
   render(display: GameView, settled: boolean): void;
   /** Cut running animations short (resync). */
   cancel?(): void;
+  /** A promise while nothing can be shown yet (updates wait, in order); undefined when ready. */
+  whenReady?(): Promise<void> | undefined;
 }
 
 const clone = <T>(x: T): T => structuredClone(x);
@@ -96,6 +98,12 @@ export class EventQueue {
     this.notify();
     try {
       while (this.queue.length) {
+        const wait = this.animator.whenReady?.();
+        if (wait) {
+          // look at the queue again afterwards: a snap may have emptied it meanwhile
+          await wait;
+          continue;
+        }
         const u = this.queue.shift()!;
         const gen = this.generation;
         const display = this.display ? clone(this.display) : clone(u.view);

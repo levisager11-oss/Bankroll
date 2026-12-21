@@ -17,8 +17,18 @@ export const MIN_PITCH = 0.58;
 
 // ---------- geometry helpers ----------
 
+/** Rounded boxes made during one build, by size: chair legs, spare shops… are the same shape many times. */
+let boxes: Map<string, THREE.BufferGeometry> | null = null;
+
 function rbox(w: number, h: number, d: number, r = 0.04, seg = 2): THREE.BufferGeometry {
-  return new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
+  const key = `${w},${h},${d},${r},${seg}`;
+  let g = boxes?.get(key);
+  if (!g) {
+    g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
+    boxes?.set(key, g);
+  }
+  // the batch copies a part before placing it, so one shape can be added many times
+  return g;
 }
 
 function cyl(rt: number, rb: number, h: number, seg = 24): THREE.BufferGeometry {
@@ -222,6 +232,16 @@ export class GameNight {
 
   /** Lay everything out around a board of edge length S. */
   build(S: number): void {
+    boxes = new Map();
+    try {
+      this.layOut(S);
+    } finally {
+      for (const g of boxes.values()) g.dispose();
+      boxes = null;
+    }
+  }
+
+  private layOut(S: number): void {
     for (const o of this.built) {
       this.group.remove(o);
       const m = o as THREE.Mesh;

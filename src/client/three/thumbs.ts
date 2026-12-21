@@ -1,13 +1,13 @@
 // Little pictures of the 3D vehicles for menus and the players strip, rendered once per
-// vehicle and color with a small offscreen renderer (freed again when idle).
+// vehicle and color with a small offscreen renderer (freed again when idle). Loaded on first
+// use through core/thumbs.ts.
 import * as THREE from 'three';
 import type { ColorId, PieceId } from '../../engine/types';
 import { PLAYER_COLORS } from '../core/colors';
-import { Store } from '../core/store';
+import { thumbsVersion } from '../core/thumbs';
 import { makePiece } from './models';
 
 const cache = new Map<string, string>();
-export const thumbsVersion = new Store(0);
 let renderer: THREE.WebGLRenderer | null = null;
 let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
