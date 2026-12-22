@@ -440,7 +440,7 @@ export class GameNight {
     prop('corner', -h - 3.7, -h - 3.6, 3.0, 1.6, 0.7);
     prop('front', -h - 6.0, h + 4.6, 2.9, 2.2, 0.6);
     prop('tall', -h - 8.4, -h - 6.0, 1.7, 1.7, 0.3);
-    prop('right', h + 6.9, h + 5.5, 3.3, 1.9, -0.5);
+    prop('right', h + 6.9, h + 5.35, 3.3, 1.9, -0.5);
 
     // --- instanced: the notes and their paper bands ---
     const noteMesh = new THREE.InstancedMesh(noteGeometry(), M.bills, notes.length);

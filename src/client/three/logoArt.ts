@@ -1,6 +1,6 @@
 // The game's name as it is printed on the box, and as it stands on the title screen: heavy slab
 // letters in cream with a gold edge, and a coin in the place of the O.
-import { DISPLAY } from './boardPrint';
+const DISPLAY = '"Alfa Slab One", Georgia, serif';
 
 const NAME = 'BANKROLL';
 

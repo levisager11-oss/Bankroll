@@ -76,7 +76,7 @@ export function Online(props: { initialCode?: string }) {
   };
   return (
     <div class="screen">
-      <div class="panel paper">
+      <div class="panel paper" data-cover="menu">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={() => go('title')} testid="btn-back">
             <Icon name="back" size={18} /> {t('back')}
@@ -189,7 +189,7 @@ export function Lobby() {
   if (s.fatal) {
     return (
       <div class="screen">
-        <div class="panel paper panel-small">
+        <div class="panel paper panel-small" data-cover="menu">
           <h2>{t('onlineTitle')}</h2>
           <p class="error" role="alert" data-testid="fatal-error">
             {errText(s.fatal)}
@@ -205,7 +205,7 @@ export function Lobby() {
   if (!lb || !s.seatId) {
     return (
       <div class="screen">
-        <div class="panel paper panel-small">
+        <div class="panel paper panel-small" data-cover="menu">
           <p class="center">{s.netStatus === 'reconnecting' ? t('reconnecting') : t('connecting')}</p>
           <Btn wide onClick={leave}>
             {t('cancel')}
@@ -243,7 +243,7 @@ export function Lobby() {
   };
   return (
     <div class="screen">
-      <div class="panel paper">
+      <div class="panel paper" data-cover="menu">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={leave} testid="btn-leave-room">
             <Icon name="back" size={18} /> {t('leaveRoom')}
