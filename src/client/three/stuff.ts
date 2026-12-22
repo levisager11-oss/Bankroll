@@ -331,6 +331,18 @@ THREE.ShaderChunk.lights_fragment_maps = `
 ${THREE.ShaderChunk.lights_fragment_maps}
 #endif`;
 
+// Lean shadows: two smooth lookups across the edge instead of five on a turned disc.
+const DISC = /shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[\s\S]*?\* 0\.2;/;
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(
+  DISC,
+  (five) => `
+#ifdef LEAN
+  shadow = (texture(shadowMap, vec3(shadowCoord.xy + texelSize * vec2(0.6, 0.35), shadowCoord.z)) + texture(shadowMap, vec3(shadowCoord.xy - texelSize * vec2(0.6, 0.35), shadowCoord.z))) * 0.5;
+#else
+  ${five}
+#endif`,
+);
+
 /** Lean shading on or off for everything under `root`. */
 export function setLean(root: THREE.Object3D, on: boolean): void {
   const set = (m: THREE.Material) => {

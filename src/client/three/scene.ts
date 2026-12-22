@@ -212,7 +212,7 @@ export class BoardScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: !lowMemory(), powerPreference: 'high-performance', alpha: false });
     this.gfx = detectGfx(this.renderer);
     this.tier = this.gfx.tier;
-    setCoarse(this.tier === 'low');
+    setCoarse(this.tier === 'low' || !this.gfx.finish);
     this.renderer.setPixelRatio(this.gfx.prStart);
     this.settleUntil = performance.now() + 4000;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
