@@ -111,27 +111,3 @@ export class Batch {
     return out;
   }
 }
-
-/**
- * Merge all meshes of a model into one mesh per material (a wooden toy of 30 parts becomes a
- * handful of draw calls). Parts marked `userData.spin` (rotors) stay separate so they can turn.
- */
-export function mergeGroup(root: THREE.Object3D): void {
-  root.updateMatrixWorld(true);
-  const inv = root.matrixWorld.clone().invert();
-  const B = new Batch();
-  const done: THREE.Mesh[] = [];
-  const walk = (o: THREE.Object3D) => {
-    if (o !== root && o.userData.spin) return;
-    const m = o as THREE.Mesh;
-    if (m.isMesh && !Array.isArray(m.material)) {
-      B.addMatrix(m.geometry, m.material, inv.clone().multiply(m.matrixWorld));
-      done.push(m);
-      return;
-    }
-    for (const c of o.children) walk(c);
-  };
-  walk(root);
-  for (const m of done) m.removeFromParent();
-  for (const m of B.build()) root.add(m);
-}

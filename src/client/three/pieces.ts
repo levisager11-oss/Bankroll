@@ -7,6 +7,8 @@ import { Kit, type V3 } from './kit';
 import { of, stuff, type Stuff } from './stuff';
 
 const SILVER = of('metal', 0xe9e6df, { r: 0.2 });
+/** The flat top of a stand: brushed, so the lamp does not turn it into a mirror. */
+const BRUSHED = of('metal', 0xd9d5cc, { r: 0.36 });
 const BRIGHT = of('metal', 0xf7f5f0, { r: 0.1 });
 const DULL = of('metal', 0x8f8c86, { r: 0.42 });
 const DARK = of('metal', 0x3c3b3d, { r: 0.4 });
@@ -190,7 +192,7 @@ function scooter({ kit: k, P }: Part): void {
 }
 
 function tram({ kit: k, P }: Part): void {
-  hull(k, P, (x) => [0.05, 0.05 + 0.125], (x) => 0.108 * ends(x, -0.335, 0.335, 0.09, 0.55), -0.335, 0.335, { round: 0.22, tuck: 0 });
+  hull(k, P, () => [0.05, 0.05 + 0.125], (x) => 0.108 * ends(x, -0.335, 0.335, 0.09, 0.55), -0.335, 0.335, { round: 0.22, tuck: 0 });
   hull(k, GLASS, () => [0.165, 0.27], (x) => 0.103 * ends(x, -0.325, 0.325, 0.09, 0.55), -0.325, 0.325, { round: 0.25, tuck: 0.04 });
   hull(k, SILVER, (x) => [0.26, 0.262 + 0.05 * ends(x, -0.345, 0.345, 0.1, 0.3)], (x) => 0.112 * ends(x, -0.345, 0.345, 0.09, 0.5), -0.345, 0.345, { round: 0.6, tuck: 0.3 });
   for (const z of [-1, 1]) {
@@ -499,7 +501,7 @@ function stand(k: Kit, P: Stuff): void {
   // turned metal: a foot, a hollow, a rim; an enamel ring inside it
   k.lathe([[0, 0], [0.262, 0], [0.272, 0.006], [0.272, 0.016], [0.26, 0.022], [0.262, 0.034], [0.258, 0.044], [0.246, 0.05], [0.236, 0.046], [0.234, 0.04]], [0, 0, 0], SILVER, { seg: 48, scale: [1.02, 1, 0.84] });
   k.lathe([[0.236, 0.04], [0.21, 0.043], [0.186, 0.04]], [0, 0, 0], P, { seg: 48, scale: [1.02, 1, 0.84] });
-  k.lathe([[0.188, 0.038], [0.184, 0.046], [0.176, STAND], [0, STAND]], [0, 0, 0], SILVER, { seg: 48, scale: [1.02, 1, 0.84] });
+  k.lathe([[0.188, 0.038], [0.184, 0.046], [0.176, STAND], [0, STAND]], [0, 0, 0], BRUSHED, { seg: 48, scale: [1.02, 1, 0.84] });
 }
 
 interface Model {

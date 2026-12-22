@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { DiceLook } from '../../host/protocol';
-import { DISPLAY, FOIL, FONT } from './boardPrint';
+import { DISPLAY, FOIL } from './boardPrint';
 import { Kit } from './kit';
 import { canvasTexture } from './materials';
 import { of, stuff } from './stuff';

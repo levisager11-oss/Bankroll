@@ -307,7 +307,7 @@ const kitchen: Make = (k, s) => {
     shelf(k, -36, 40, 60, oak, 'jars', 21);
   });
   frame(k, 2, -52, 52, 13, 10, (u, v) => (Math.hypot(u - 0.5, v - 0.55) < 0.25 ? hex(0xf2c230) : hex(0x9fd0ee)), white, 0.7);
-  frame(k, 2, -30, 52, 10, 10, (u, v) => (v < 0.4 ? hex(0x7fb24a) : hex(0xf7dcc0)), white, 0.7);
+  frame(k, 2, -30, 52, 10, 10, (_u, v) => (v < 0.4 ? hex(0x7fb24a) : hex(0xf7dcc0)), white, 0.7);
   pendant(k, [-20, 30, 0], of('enamel', 0x5f9f8f));
   pendant(k, [20, 30, 0], of('enamel', 0x5f9f8f));
   daylight(s, 0xfff2dc, 0xb08a5c, 1.5);

@@ -828,6 +828,9 @@ b {
 .panel-head .btn-ghost {
   color: #fff6dd;
 }
+.panel-head .btn-ghost .ico {
+  stroke: #fff6dd;
+}
 .booklet .panel-head,
 .booklet .sheet-head {
   background: var(--grain), linear-gradient(180deg, #3a6fbb, #1e4480);
@@ -1074,7 +1077,17 @@ b {
 }
 @media (max-width: 480px) {
   .showcase .color-row {
-    grid-template-columns: repeat(4, 34px);
+    grid-template-columns: repeat(4, minmax(0, 34px));
+  }
+}
+@media (max-width: 360px) {
+  .showcase {
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .showcase .piece-img {
+    width: 104px !important;
+    height: 104px !important;
   }
 }
 
@@ -1909,6 +1922,9 @@ b {
   margin-bottom: 3px;
 }
 .mini-deed > span:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
   align-self: center;
   padding: 4px 0;
   line-height: 1.1;
@@ -1920,6 +1936,7 @@ b {
   border-right: 1.5px solid var(--edge);
 }
 .mini-deed-info {
+  flex: none;
   margin-left: auto;
   align-self: center;
   display: flex;
@@ -3200,8 +3217,9 @@ b {
   cursor: pointer;
 }
 .coach-ok {
-  background: var(--ink);
-  color: var(--white);
+  background: var(--lacquer);
+  border-color: var(--green-d) !important;
+  color: #fff6dd;
 }
 .coach-off {
   background: transparent;
@@ -3434,6 +3452,24 @@ b {
   .menu-row-3 > .btn .ico {
     display: none;
   }
+  .panel-head h2 {
+    font-size: 1.04rem;
+    line-height: 1.1;
+    margin-right: 0;
+  }
+  .piece-pick {
+    font-size: 0.68rem;
+    letter-spacing: -0.01em;
+  }
+  .board-grid:not(.board-row) .board-name b {
+    font-size: 0.86rem;
+  }
+}
+/* the boards beside the menu of a narrow phone held sideways: only the pictures (the menu says which one is on) */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 740px) {
+  .board-row .board-name {
+    display: none;
+  }
 }
 @media (max-height: 520px) {
   .board-grid:not(.board-row) {
@@ -3454,6 +3490,15 @@ b {
   }
   .panel-foot .btn-big {
     min-height: 44px;
+  }
+}
+@media (max-height: 520px) and (max-width: 360px) {
+  .board-grid:not(.board-row) .board-name {
+    padding-left: 6px;
+    padding-right: 4px;
+  }
+  .board-grid:not(.board-row) .board-name b {
+    font-size: 0.72rem;
   }
 }
 /* (no room for the boards in Toki's small box: they are in "Custom game") */
@@ -3528,6 +3573,11 @@ b {
   /* the action card: long labels wrap instead of running out of the card */
   .action {
     overflow-x: hidden;
+  }
+  .action .mini-deed {
+    min-width: 0;
+    gap: 6px;
+    font-size: 0.9rem;
   }
   .action .btn {
     min-width: 0;

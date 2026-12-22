@@ -1,4 +1,4 @@
-// Pictures of the five tables, taken in the game itself (scripts/e2e/cover.mjs makes them).
+// Pictures of the five tables, taken in the game itself (scripts/e2e/pictures.mjs makes them).
 import type { BoardId } from '../../../engine/types';
 import big from './big.webp';
 import compact from './compact.webp';

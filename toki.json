@@ -1,23 +1,28 @@
 {
   "title": "Bankroll",
   "slug": "bankroll",
-  "description": "Buy streets, build shops and towers, and outplay your rivals in a 3D board game on a wooden table. Play a quick 15-minute game or a long one on five boards, against computers or with up to 8 friends online.",
-  "description_de": "Kaufe Strassen, baue Läden und Türme und überliste deine Mitspieler in einem 3D-Brettspiel auf einem Holztisch. Spiele ein schnelles Spiel in 15 Minuten oder ein langes auf fünf Brettern, gegen Computer oder online mit bis zu 8 Freunden.",
+  "description": "Buy streets, build shops and towers, and outplay your rivals in a 3D board game with shiny metal pieces and a little living world on every board. Play a quick 15-minute game or a long one on five boards, against computers or with up to 8 friends online.",
+  "description_de": "Kaufe Strassen, baue Läden und Türme und überliste deine Mitspieler in einem 3D-Brettspiel mit glänzenden Metallfiguren und einer kleinen lebendigen Welt auf jedem Brett. Spiele ein schnelles Spiel in 15 Minuten oder ein langes auf fünf Brettern, gegen Computer oder online mit bis zu 8 Freunden.",
   "controls": "Tap or click the buttons at the bottom to roll, buy, bid and trade. Tap a field on the board to see its card. Drag to turn the board, pinch or scroll to zoom.",
   "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
   "category": "strategy",
   "engine": "Three.js",
-  "version": "2.0.4",
-  "update_title": "A tap no longer presses twice",
+  "version": "3.0",
+  "update_title": "A whole new look",
   "notes": [
-    "Fixed: on phones a tap on a field of the board now opens its card and keeps it open. Before, the same tap could close the card again or press a button on it."
+    "Every board now has its own table and room: a sunny kitchen, a terrace by the sea, a ski cabin, and two city nights.",
+    "In the middle of each board stands a little living world: a town with a train, a beach, a ski mountain, a big city, a glowing computer city.",
+    "All vehicles are shiny metal figures now, and every board has its own shops and towers.",
+    "Big moments: coins fly from player to player, towers drop onto the board, a complete district lights up, and winners get confetti. Dice really roll across the board.",
+    "New menus: pick your board from pictures on the title screen, and the table behind the menu changes with it.",
+    "Weaker phones keep a simpler picture, so the game runs as smoothly as before. The rules have not changed."
   ],
   "cover_image": "cover.jpg",
   "screenshots": [
-    "shots/1-quick-game.jpg",
+    "shots/1-small-town.jpg",
     "shots/2-snowpeak.jpg",
     "shots/3-byte-city.jpg",
-    "shots/4-pieces-and-looks.jpg"
+    "shots/4-pieces.jpg"
   ],
   "score_order": "high",
   "score_format": "points",

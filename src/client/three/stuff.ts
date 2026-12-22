@@ -297,6 +297,8 @@ const FRAG_ENV = /* glsl */ `
 
 const FRAG_LIGHT = /* glsl */ `
 {
+  // the lamp mirrored in polished metal stays a glint, it never whites out a whole flat stand
+  reflectedLight.directSpecular /= 1.0 + max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b)) * 0.55;
   #if NUM_SPOT_LIGHTS > 0
   if (sSoak > 0.0) {
     // light that soaks through leaves and snow

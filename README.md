@@ -25,7 +25,7 @@ through a Cloudflare Durable Object.
 - `src/bots/` – computer players (`chooseBotAction`, easy / normal / hard) and `playBotGame`.
 - `src/host/` – `protocol.ts` (client ⇄ host messages, `GameHost`), `roomCore.ts` (lobby + game +
   clocks as a pure reducer, reused by the Worker), `localHost.ts` (offline host on top of `roomCore`).
-- `src/client/` – the 3D client: `three/` (scene, board print, models), `ui/` (Preact screens), `game/`
+- `src/client/` – the 3D client: `three/` (see *The look*), `ui/` (Preact screens), `game/`
   (session, animator), `core/` (profile, saves, rewards, looks, Toki).
 
 ## Boards and modes (2.0)
@@ -52,6 +52,37 @@ through a Cloudflare Durable Object.
   (`join` / `setSeat`); every player sees each player's dice and the host's table.
 - **Tips** of the guided first games (`Session.checkTips`, `offerTip`): shown once each, the first time the
   situation comes up; `profile.tips` remembers them, Settings can turn them off (and on again from the start).
+
+## The look (3.0)
+
+Every model is built in code; there are no model or picture files except the five board pictures of the menus.
+
+- **Each board has its own room** (`ROOM_LOOKS`, `STYLE`): the small town a kitchen by day, Sunny Bay a terrace by the
+  sea, Snowpeak a cabin, Byte City and the big city a night in town. `rooms.ts` holds the walls, windows and light,
+  `gameNight.ts` the table (mat, bank tray, box, props), `props.ts` what lies on it, `propArt.ts` everything
+  printed, `logoArt.ts` the name. In development a warning says when a prop touches the board or hangs over the edge.
+- `kit.ts` is the toolbox all models are made with: bevelled boxes, turned and swept shapes, merged into a few
+  meshes. `stuff.ts` is the one material they share: a vertex carries its colour and what it is made of (metal,
+  enamel, cloth, wood, glass, snow, a lit window …), so a whole board is a handful of draw calls.
+- `boardModel.ts` is the board (frame, linen paper with foil), `boardPrint.ts` its print. `worlds.ts` is the little
+  world in the middle, `buildings.ts` the shops and towers (a style per board), `pieces.ts` the metal vehicles.
+  The world is alive (train, boats, lift, drones, clouds …) for `ALIVE` seconds after something happened, then it
+  rests until the next move, so a waiting game costs nothing. Never with the battery saver, on weak devices or
+  with reduced motion.
+- `post.ts` finishes the picture: soft shade in corners, glow, a gentle lens blur (never while the player turns
+  the camera), colours per room. `Gfx.finish` (`quality.ts`) is 2 (all), 1 (glow and colours) or 0 (straight to the
+  screen: phones on the middle level and everything on the low one). `STEPS` takes the lens away first when a
+  device is too slow. `?gfx=high|medium|low` picks a level.
+- `fx.ts` is the big moments: coins from player to player, dust, light over a complete district, sparks, snow,
+  confetti. They cast no shadows and never touch the lamp's shadow map; `BoardScene` has a method per moment
+  (`coins`, `glowFields`, `burstJackpot`, `topple`, `celebrate` …) that `game/animator.ts` calls. Everything
+  follows the game speed (`ms()`), and reduced motion leaves them out. `navigator.vibrate` gives a short tick for
+  what happens to the player at this device (not with the battery saver).
+- **Menus**: the table of the chosen board stands behind every menu. `frameMenu` in `ui/App.tsx` places it in the
+  part of the screen that the menu leaves free: elements say what they cover with `data-cover` (`menu`, `top`,
+  `bottom`). On wide screens menus stand on the left.
+- `node scripts/e2e/pictures.mjs` makes the pictures from the real game: the boards for the menus
+  (`src/client/ui/boards/`), the cover (4:3) and the screenshots (`public/`). Run `npx vite build` first.
 
 ## Start, speed and battery (2.0.2)
 

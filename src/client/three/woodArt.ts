@@ -176,9 +176,6 @@ function pixelCanvas(w: number, h: number, data: ArrayLike<number>): HTMLCanvasE
 
 /** The procedural wood pictures (the slow part of the materials: every pixel is worked out). */
 const WOODS = {
-  light: () => pixelCanvas(256, 256, woodPixels(256, 256, [236, 205, 160], [196, 150, 98], 11, { lines: 9 })),
-  mid: () => pixelCanvas(256, 256, woodPixels(256, 256, [205, 160, 108], [150, 102, 60], 23, { lines: 8 })),
-  dark: () => pixelCanvas(256, 256, woodPixels(256, 256, [128, 84, 52], [78, 48, 28], 31, { lines: 10 })),
   grain: () => pixelCanvas(256, 256, woodPixels(256, 256, [255, 255, 255], [228, 224, 218], 41, { lines: 7 })),
   table: () => pixelCanvas(TABLE_PX, TABLE_PX, tableRows()),
 };
@@ -200,7 +197,7 @@ export function wood(id: WoodId): HTMLCanvasElement {
 export function woodSteps(): (() => void)[] {
   if (used) return [];
   // (the materials may take the pictures meanwhile: a vehicle picture in the menus needs them)
-  const steps = (['light', 'mid', 'dark', 'grain'] as const).filter((id) => !woodMade.has(id)).map((id) => () => void (used || wood(id)));
+  const steps = (['grain'] as const).filter((id) => !woodMade.has(id)).map((id) => () => void (used || wood(id)));
   if (woodMade.has('table')) return steps;
   const data = new Uint8ClampedArray(TABLE_PX * TABLE_PX * 4);
   const bands = 4;
