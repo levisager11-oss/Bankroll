@@ -7,10 +7,10 @@
   "controls_de": "Tippe oder klicke unten auf die Knöpfe, um zu würfeln, zu kaufen, zu bieten und zu tauschen. Tippe auf ein Feld, um seine Karte zu sehen. Ziehen dreht das Brett, mit zwei Fingern oder dem Mausrad zoomst du.",
   "category": "strategy",
   "engine": "Three.js",
-  "version": "2.0.3",
-  "update_title": "Cooler on strong phones",
+  "version": "2.0.4",
+  "update_title": "A tap no longer presses twice",
   "notes": [
-    "On strong phones the 3D board is now drawn at the same sharpness as on other phones, which keeps the phone cooler and the battery fuller. Computers stay as they were."
+    "Fixed: on phones a tap on a field of the board now opens its card and keeps it open. Before, the same tap could close the card again or press a button on it."
   ],
   "cover_image": "cover.jpg",
   "screenshots": [
