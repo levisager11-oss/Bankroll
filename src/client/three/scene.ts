@@ -21,7 +21,7 @@ import { DIE_SIZE, deckFaceTexture, dieMaterial, dieQuaternion, makeCard, makeDe
 import { makePiece } from './pieces';
 import { Post } from './post';
 import { goboTexture, ROOM_LOOKS, RoomView } from './rooms';
-import { of, restoreStuff, setRich, stuff, world } from './stuff';
+import { of, restoreStuff, setLean, setRich, stuff, world } from './stuff';
 import { woodSteps } from './woodArt';
 import { coinHeap, World, type WorldState } from './worlds';
 import { marketNow, seasonOf, snowedIn } from '../../engine/rules';
@@ -107,6 +107,8 @@ export class BoardScene {
   private print: Print | null = null;
   private night!: GameNight;
   private stepIndex = 0;
+  /** Lean shading (see setLean in stuff.ts). */
+  private lean = false;
   /** No judging of frame times before this (shader compiles, texture uploads). */
   private settleUntil = 0;
   private busyFrames = 0;
@@ -300,9 +302,7 @@ export class BoardScene {
     this.renderer.toneMappingExposure = L.exposure;
     world.uNight.value = L.night;
     (s.fog as THREE.Fog).color.setHex(L.haze);
-    this.sky.color.setHex(L.sky);
-    this.sky.groundColor.setHex(L.ground);
-    this.sky.intensity = L.ambient;
+    this.setSky(L);
     this.fill.color.setHex(L.fill.color);
     this.fill.intensity = L.fill.power;
     this.fill.position.set(...L.fill.pos);
@@ -314,6 +314,20 @@ export class BoardScene {
       this.gobo = { kind: L.key.gobo, tex: goboTexture(L.key.gobo) };
     }
     this.sun.map = this.renderer.shadowMap.enabled ? this.gobo.tex : null;
+  }
+
+  /** The light from all around; with lean shading the room's soft light and the weak second lamp are part of it. */
+  private setSky(L = ROOM_LOOKS[this.boardId]): void {
+    this.sky.color.setHex(L.sky);
+    this.sky.groundColor.setHex(L.ground);
+    this.sky.intensity = L.ambient;
+    this.fill.visible = !this.lean;
+    if (!this.lean) return;
+    const lamp = new THREE.Color(L.fill.color).multiplyScalar((L.fill.power * L.fill.pos[1]) / Math.hypot(...L.fill.pos));
+    const add = (c: THREE.Color, [r, g, b]: [number, number, number]) => c.multiplyScalar(L.ambient).add(new THREE.Color(r, g, b).multiplyScalar(Math.PI * L.mirror));
+    add(this.sky.color, L.lift.up).add(lamp);
+    add(this.sky.groundColor, L.lift.down);
+    this.sky.intensity = 1;
   }
 
   private setupWorld(): void {
@@ -432,6 +446,7 @@ export class BoardScene {
     if (changed) this.buildBoardMesh();
     // a new print (and new decks) were just drawn for this board and language
     if (this.print === print) this.redrawPrint();
+    setLean(this.scene, this.lean);
     this.invalidate();
   }
 
@@ -737,7 +752,10 @@ export class BoardScene {
   setDiceLook(look: DiceLook): void {
     if (look === this.diceLook) return;
     this.diceLook = look;
-    for (const d of this.dice) d.material = dieMaterial(look);
+    for (const d of this.dice) {
+      d.material = dieMaterial(look);
+      setLean(d, this.lean);
+    }
     this.invalidate();
   }
 
@@ -1056,6 +1074,7 @@ export class BoardScene {
     if (!d || ms <= 0 || this.reducedMotion) return;
     const top = d.group.userData.top as THREE.MeshStandardMaterial;
     const card = makeCard(d.spot.w, d.spot.h, top.map!);
+    setLean(card, this.lean);
     card.position.set(d.spot.x, BOARD_H + 0.24, d.spot.z);
     card.rotation.y = d.spot.rot;
     this.boardGroup.add(card);
@@ -1389,6 +1408,11 @@ export class BoardScene {
       this.vignette.visible = !this.post;
     }
     this.night.setShadows(q.propShadows);
+    if (this.lean !== (q.finish === 0)) {
+      this.lean = q.finish === 0;
+      setLean(this.scene, this.lean);
+      this.setSky();
+    }
     setRich(this.gfx.tier !== 'low' && q.shadows);
     if (this.renderer.shadowMap.enabled !== q.shadows) {
       this.renderer.shadowMap.enabled = q.shadows;

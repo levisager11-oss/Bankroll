@@ -285,7 +285,11 @@ const FRAG_ENV = /* glsl */ `
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
 {
   radiance *= mix(1.0, uMirror, metalnessFactor);
+  #ifdef LEAN
+  if (sCoat > 0.9) {
+  #else
   if (sCoat > 0.0) {
+  #endif
     vec3 nn = normalize(mix(nonPerturbedNormal, normal, kind == 8 ? 0.35 : 1.0));
     float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(nn, geometryViewDir), 0.0, 1.0), 5.0);
     // what faces down mirrors the table it stands on, not the bright floor far away
@@ -312,6 +316,34 @@ const FRAG_LIGHT = /* glsl */ `
     reflectedLight.indirectDiffuse += diffuseColor.rgb * (ambientLightColor + 0.25) * rim * sFuzz * 0.5;
   }
 }`;
+
+/**
+ * Lean shading for phones that draw without a finish (Gfx.finish 0): the soft light of the room is part of the sky
+ * light (BoardScene.setRoom) and only metal and gloss look up what they mirror. Looking it up for every pixel of
+ * paper and cloth took half the time of a frame.
+ */
+THREE.ShaderChunk.lights_fragment_maps = `
+#if defined( LEAN ) && defined( STANDARD )
+  #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+    if (metalnessFactor > 0.04 || roughnessFactor < 0.3) radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
+  #endif
+#else
+${THREE.ShaderChunk.lights_fragment_maps}
+#endif`;
+
+/** Lean shading on or off for everything under `root`. */
+export function setLean(root: THREE.Object3D, on: boolean): void {
+  const set = (m: THREE.Material) => {
+    if (!(m as THREE.MeshStandardMaterial).isMeshStandardMaterial || (m.defines?.LEAN !== undefined) === on) return;
+    if (on) m.defines = { ...m.defines, LEAN: '' };
+    else delete m.defines!.LEAN;
+    m.needsUpdate = true;
+  };
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    for (const x of Array.isArray(m) ? m : m ? [m] : []) set(x);
+  });
+}
 
 let rich = true;
 const all = new Set<THREE.Material>();

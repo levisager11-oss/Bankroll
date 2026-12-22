@@ -72,7 +72,9 @@ Every model is built in code; there are no model or picture files except the fiv
 - `post.ts` finishes the picture: soft shade in corners, glow, a gentle lens blur (never while the player turns
   the camera), colours per room. `Gfx.finish` (`quality.ts`) is 2 (all), 1 (glow and colours) or 0 (straight to the
   screen: phones on the middle level and everything on the low one). `STEPS` takes the lens away first when a
-  device is too slow. `?gfx=high|medium|low` picks a level.
+  device is too slow. Without a finish the shading is *lean* (`setLean` in `stuff.ts`): the room's soft light
+  becomes part of the sky light (`lift` in `ROOM_LOOKS`) and only metal and gloss look up what they mirror, which
+  halves the time of a frame. New rooms need their `lift` measured, new materials a call of `setLean`. `?gfx=high|medium|low` picks a level.
 - `fx.ts` is the big moments: coins from player to player, dust, light over a complete district, sparks, snow,
   confetti. They cast no shadows and never touch the lamp's shadow map; `BoardScene` has a method per moment
   (`coins`, `glowFields`, `burstJackpot`, `topple`, `celebrate` …) that `game/animator.ts` calls. Everything

@@ -65,10 +65,15 @@ export function printMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
         '#include <map_fragment>',
         `#include <map_fragment>
         foil = smoothstep(0.16, 0.05, distance(diffuseColor.rgb, uFoil));
-        float seen = clamp(1.5 - length(fwidth(vPlace)) * 70.0, 0.0, 1.0);
-        vec2 thread = sin(vPlace * 280.0);
-        float linen = thread.x * thread.y, tone = texture2D(uNoise, vPlace * 0.21).r;
-        diffuseColor.rgb *= (0.955 + 0.07 * tone) * (1.0 + linen * 0.03 * seen);`,
+        #ifdef LEAN
+          float tone = 0.5;
+        #else
+          float seen = clamp(1.5 - length(fwidth(vPlace)) * 70.0, 0.0, 1.0);
+          vec2 thread = sin(vPlace * 280.0);
+          float linen = thread.x * thread.y, tone = texture2D(uNoise, vPlace * 0.21).r;
+          diffuseColor.rgb *= 1.0 + linen * 0.03 * seen;
+        #endif
+        diffuseColor.rgb *= 0.955 + 0.07 * tone;`,
       )
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor - 0.1 * tone, 0.3, foil);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = foil;')

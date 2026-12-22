@@ -27,6 +27,8 @@ export interface RoomLook {
   ambient: number;
   /** A second light without shadows, from the other side. */
   fill: { pos: V3; color: number; power: number };
+  /** The light the room itself throws on what faces up or down (measured from its picture): lean shading adds it to the sky. */
+  lift: { up: V3; down: V3 };
   /** Strength of the mirrored room. */
   mirror: number;
   exposure: number;
@@ -40,11 +42,11 @@ export interface RoomLook {
 }
 
 export const ROOM_LOOKS: Record<BoardId, RoomLook> = {
-  compact: { key: { pos: [-15, 17, -7], color: 0xffeacb, power: 3.7, gobo: 'window', soft: 0.35 }, sky: 0xfff0dc, ground: 0x8a6a4a, ambient: 0.85, fill: { pos: [10, 8, 10], color: 0xcfe0ff, power: 0.35 }, mirror: 0.55, exposure: 0.98, night: 0.12, haze: 0xb79a78, shade: [0.99, 1.0, 1.03], light: [1.03, 1.0, 0.95] },
-  big: { key: { pos: [-3, 19, 4], color: 0xffd9a6, power: 3.5, gobo: 'none', soft: 0.5 }, sky: 0xc9d4ff, ground: 0x3a2618, ambient: 0.4, fill: { pos: [9, 7, -13], color: 0x86a8ff, power: 0.55 }, mirror: 0.5, exposure: 1.05, night: 0.85, haze: 0x14141f, shade: [0.95, 0.98, 1.1], light: [1.05, 1.0, 0.92] },
-  seaside: { key: { pos: [11, 19, 6], color: 0xfff2d8, power: 4.0, gobo: 'palm', soft: 0.3 }, sky: 0xd4efff, ground: 0xd8b98c, ambient: 0.95, fill: { pos: [-10, 8, -10], color: 0x9fdcff, power: 0.4 }, mirror: 0.55, exposure: 0.95, night: 0.05, haze: 0xbfdde4, shade: [0.97, 1.0, 1.04], light: [1.02, 1.0, 0.96] },
-  ski: { key: { pos: [4, 18, 5], color: 0xffcf94, power: 3.3, gobo: 'none', soft: 0.5 }, sky: 0xd8dcff, ground: 0x5a3218, ambient: 0.42, fill: { pos: [-12, 5, -8], color: 0xff8a40, power: 0.55 }, mirror: 0.55, exposure: 1.06, night: 0.7, haze: 0x2a1a12, shade: [0.98, 0.98, 1.04], light: [1.05, 1.0, 0.92] },
-  tech: { key: { pos: [-4, 18, 3], color: 0xdfeaff, power: 2.7, gobo: 'none', soft: 0.6 }, sky: 0x9fb4ff, ground: 0x2a1840, ambient: 0.45, fill: { pos: [12, 6, -9], color: 0xff4fc0, power: 0.7 }, mirror: 0.6, exposure: 1.08, night: 1, haze: 0x0d0c1a, shade: [0.95, 0.98, 1.12], light: [1.0, 1.01, 1.03] },
+  compact: { key: { pos: [-15, 17, -7], color: 0xffeacb, power: 3.7, gobo: 'window', soft: 0.35 }, sky: 0xfff0dc, ground: 0x8a6a4a, ambient: 0.85, fill: { pos: [10, 8, 10], color: 0xcfe0ff, power: 0.35 }, lift: { up: [0.377, 0.326, 0.264], down: [0.485, 0.391, 0.27] }, mirror: 0.55, exposure: 0.98, night: 0.12, haze: 0xb79a78, shade: [0.99, 1.0, 1.03], light: [1.03, 1.0, 0.95] },
+  big: { key: { pos: [-3, 19, 4], color: 0xffd9a6, power: 3.5, gobo: 'none', soft: 0.5 }, sky: 0xc9d4ff, ground: 0x3a2618, ambient: 0.4, fill: { pos: [9, 7, -13], color: 0x86a8ff, power: 0.55 }, lift: { up: [0.064, 0.035, 0.023], down: [0.209, 0.168, 0.12] }, mirror: 0.5, exposure: 1.05, night: 0.85, haze: 0x14141f, shade: [0.95, 0.98, 1.1], light: [1.05, 1.0, 0.92] },
+  seaside: { key: { pos: [11, 19, 6], color: 0xfff2d8, power: 4.0, gobo: 'palm', soft: 0.3 }, sky: 0xd4efff, ground: 0xd8b98c, ambient: 0.95, fill: { pos: [-10, 8, -10], color: 0x9fdcff, power: 0.4 }, lift: { up: [0.453, 0.639, 0.919], down: [0.493, 0.401, 0.282] }, mirror: 0.55, exposure: 0.95, night: 0.05, haze: 0xbfdde4, shade: [0.97, 1.0, 1.04], light: [1.02, 1.0, 0.96] },
+  ski: { key: { pos: [4, 18, 5], color: 0xffcf94, power: 3.3, gobo: 'none', soft: 0.5 }, sky: 0xd8dcff, ground: 0x5a3218, ambient: 0.42, fill: { pos: [-12, 5, -8], color: 0xff8a40, power: 0.55 }, lift: { up: [0.116, 0.038, 0.029], down: [0.484, 0.387, 0.269] }, mirror: 0.55, exposure: 1.06, night: 0.7, haze: 0x2a1a12, shade: [0.98, 0.98, 1.04], light: [1.05, 1.0, 0.92] },
+  tech: { key: { pos: [-4, 18, 3], color: 0xdfeaff, power: 2.7, gobo: 'none', soft: 0.6 }, sky: 0x9fb4ff, ground: 0x2a1840, ambient: 0.45, fill: { pos: [12, 6, -9], color: 0xff4fc0, power: 0.7 }, lift: { up: [0.115, 0.135, 0.19], down: [0.207, 0.168, 0.121] }, mirror: 0.6, exposure: 1.08, night: 1, haze: 0x0d0c1a, shade: [0.95, 0.98, 1.12], light: [1.0, 1.01, 1.03] },
 };
 
 // ---------- furniture ----------
@@ -716,7 +718,8 @@ export class RoomView {
     });
     this.mesh = new THREE.Mesh(new THREE.BoxGeometry(HW * 2, CEIL - FLOOR, HD * 2).translate(0, (CEIL + FLOOR) / 2, 0), this.mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -5;
+    // drawn after everything solid, so nothing is painted that ends up behind the table
+    this.mesh.renderOrder = 5;
     this.mesh.name = 'room';
   }
 
