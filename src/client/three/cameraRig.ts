@@ -189,7 +189,12 @@ export class CameraRig {
     let pinch = 0;
     let mid = { x: 0, y: 0 };
     let button = 0;
+    // A tap is handled on finger-up and can open a field's card at once. The browser's own click for
+    // that tap comes after it, on whatever is under the finger by then (the card's backdrop, which shut
+    // the card again, or one of its buttons). Cancelling the touch end of a handled tap stops that click.
+    let tapped = false;
     const down = (e: PointerEvent) => {
+      tapped = false;
       el.setPointerCapture?.(e.pointerId);
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
@@ -231,6 +236,7 @@ export class CameraRig {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
       if (pts.size === 0 && moved < 8 && performance.now() - start.t < 600) {
+        tapped = e.pointerType !== 'mouse';
         const r = el.getBoundingClientRect();
         onTap(e.clientX - r.left, e.clientY - r.top);
       }
@@ -245,10 +251,15 @@ export class CameraRig {
       invalidate();
     };
     const ctx = (e: Event) => e.preventDefault();
+    const touchEnd = (e: Event) => {
+      if (tapped && e.cancelable) e.preventDefault();
+      tapped = false;
+    };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener('touchend', touchEnd, { passive: false });
     el.addEventListener('wheel', wheel, { passive: false });
     el.addEventListener('contextmenu', ctx);
     return () => {
@@ -256,6 +267,7 @@ export class CameraRig {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
+      el.removeEventListener('touchend', touchEnd);
       el.removeEventListener('wheel', wheel);
       el.removeEventListener('contextmenu', ctx);
     };
