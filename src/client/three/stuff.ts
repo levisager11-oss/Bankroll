@@ -287,7 +287,9 @@ const FRAG_ENV = /* glsl */ `
   if (sCoat > 0.0) {
     vec3 nn = normalize(mix(nonPerturbedNormal, normal, kind == 8 ? 0.35 : 1.0));
     float fr = 0.04 + 0.96 * pow(1.0 - clamp(dot(nn, geometryViewDir), 0.0, 1.0), 5.0);
-    totalEmissiveRadiance += getIBLRadiance(geometryViewDir, nn, 0.08) * fr * sCoat * uMirror;
+    // what faces down mirrors the table it stands on, not the bright floor far away
+    float up = smoothstep(-0.45, 0.12, inverseTransformDirection(reflect(-geometryViewDir, nn), viewMatrix).y);
+    totalEmissiveRadiance += getIBLRadiance(geometryViewDir, nn, 0.08) * fr * sCoat * uMirror * (0.12 + 0.88 * up);
   }
 }
 #endif`;

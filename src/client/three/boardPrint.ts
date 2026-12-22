@@ -8,12 +8,24 @@ import { fieldName, TEXTS } from '../../engine/texts/index';
 import type { BoardId, FieldDef } from '../../engine/types';
 import type { Lang } from '../core/profile';
 import { t, money } from '../i18n/index';
-import { boardGeo, type BoardGeo, type FieldGeo } from './layout';
+import { boardGeo, RIM, worldRadius, type BoardGeo, type FieldGeo } from './layout';
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+export const FONT = '"Barlow Semi Condensed", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+/** The typeface of the logo and the big signs. */
+export const DISPLAY = '"Alfa Slab One", "Barlow Semi Condensed", Georgia, serif';
 const INK = '#2d2419';
-const PAPER = '#f3ead3';
-const LINE = '#4a3c2c';
+/** Gold foil: the lines printed in it shine (see foil() in scene.ts, which finds them by this colour). */
+export const FOIL = '#d9a93c';
+
+/** Wait until the typefaces of the print are there (at most `ms`); false if they came too late. */
+export async function printFonts(ms = 2500): Promise<boolean> {
+  try {
+    const all = Promise.all([document.fonts.load('800 40px "Barlow Semi Condensed"'), document.fonts.load('700 40px "Barlow Semi Condensed"'), document.fonts.load('400 40px "Alfa Slab One"')]);
+    return await Promise.race([all.then(() => true), new Promise<boolean>((ok) => setTimeout(() => ok(false), ms))]);
+  } catch {
+    return true;
+  }
+}
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
   const words = text.split(/\s+/);
@@ -32,11 +44,11 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
 }
 
 /** Draw text centered at (0, y) wrapped to maxW, shrinking until it fits maxLines. */
-function fitText(ctx: CanvasRenderingContext2D, text: string, y: number, maxW: number, size: number, weight: number, maxLines = 3, color = INK): number {
+function fitText(ctx: CanvasRenderingContext2D, text: string, y: number, maxW: number, size: number, weight: number, maxLines = 3, color = INK, font = FONT): number {
   let s = size;
   let lines: string[] = [];
   for (; s > size * 0.5; s *= 0.92) {
-    ctx.font = `${weight} ${s}px ${FONT}`;
+    ctx.font = `${weight} ${s}px ${font}`;
     lines = wrap(ctx, text, maxW);
     if (lines.length <= maxLines && lines.every((l) => ctx.measureText(l).width <= maxW)) break;
   }
@@ -146,7 +158,7 @@ const ICONS: Record<string, Icon> = {
     c.beginPath();
     c.arc(s * 0.36, -s * 0.42, s * 0.12, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = PAPER;
+    c.fillStyle = '#f6eeda';
     c.beginPath();
     c.arc(s * 0.41, -s * 0.46, s * 0.1, 0, Math.PI * 2);
     c.fill();
@@ -664,23 +676,58 @@ function tagBadge(ctx: CanvasRenderingContext2D, tag: string, s: number): void {
   else rocket(ctx, s * 0.85);
 }
 
-function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k: number, half: number, l: Lang, board: ReturnType<typeof getBoard>, jackpot: boolean): void {
+function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k: number, half: number, l: Lang, board: ReturnType<typeof getBoard>, jackpot: boolean, T: Theme): void {
   const w = g.w * k;
   const d = g.d * k;
   ctx.save();
   ctx.translate((g.x + half) * k, (g.z + half) * k);
   ctx.rotate(-(g.corner ? g.rot - Math.PI / 4 : g.rot));
-  ctx.fillStyle = PAPER;
+  ctx.fillStyle = T.paper;
   ctx.fillRect(-w / 2, -d / 2, w, d);
-  ctx.strokeStyle = LINE;
+  ctx.strokeStyle = T.line;
   ctx.lineWidth = Math.max(2, k * 0.012);
   ctx.strokeRect(-w / 2, -d / 2, w, d);
+  // a fine second line inside, like on a banknote
+  const inset = k * 0.045;
+  const inner = (top: number) => {
+    ctx.strokeStyle = T.fine;
+    ctx.lineWidth = Math.max(1, k * 0.007);
+    ctx.strokeRect(-w / 2 + inset, top + inset, w - inset * 2, d / 2 - top - inset * 2);
+    ctx.strokeStyle = T.line;
+    ctx.lineWidth = Math.max(2, k * 0.012);
+  };
   const name = fieldName(l, def);
   const pad = w * 0.08;
   if (g.corner) {
-    const bg: Record<string, string> = { start: '#f6e7b9', impound: '#e9dccb', park: '#d9ead0', towaway: '#f4d6cf' };
-    ctx.fillStyle = bg[def.kind] ?? PAPER;
+    const bg: Record<string, [string, string]> = { start: ['#fbeec3', '#efd58c'], impound: ['#efe4d5', '#dccab2'], park: ['#e4f2da', '#bfdcae'], towaway: ['#fae2db', '#eebfb3'] };
+    const [light, dark] = bg[def.kind] ?? [T.paper, T.paper];
+    ctx.fillStyle = light;
     ctx.fillRect(-w / 2 + 2, -d / 2 + 2, w - 4, d - 4);
+    // rays from the middle
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-w / 2 + 2, -d / 2 + 2, w - 4, d - 4);
+    ctx.clip();
+    ctx.fillStyle = dark;
+    ctx.globalAlpha = 0.45;
+    for (let i = 0; i < 16; i++) {
+      const a = ((i + 0.25) / 16) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, w, a, a + Math.PI / 16);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const glow = ctx.createRadialGradient(0, 0, w * 0.12, 0, 0, w * 0.62);
+    glow.addColorStop(0, light);
+    glow.addColorStop(0.45, `${light}cc`);
+    glow.addColorStop(1, `${light}00`);
+    ctx.fillStyle = glow;
+    ctx.fillRect(-w / 2, -d / 2, w, d);
+    ctx.restore();
+    ctx.strokeStyle = FOIL;
+    ctx.lineWidth = k * 0.022;
+    ctx.strokeRect(-w / 2 + k * 0.05, -d / 2 + k * 0.05, w - k * 0.1, d - k * 0.1);
     ctx.rotate(Math.PI / 4);
     const s = w * 0.42;
     ctx.save();
@@ -689,7 +736,7 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
     ctx.restore();
     // a line at distance y from the center of the (diagonal) square has length √2·w − 2|y|
     const chord = (y: number) => (Math.SQRT2 * w - 2 * Math.abs(y)) * 0.86;
-    fitText(ctx, name.toUpperCase(), -w * 0.36, chord(w * 0.42), k * 0.2, 900, 2);
+    fitText(ctx, name.toUpperCase(), -w * 0.36, chord(w * 0.42), k * 0.2, 400, 2, INK, DISPLAY);
     const sub: Record<string, string> = {
       start: t('salaryShort', { amount: money(board.salary, l) }, l),
       impound: t('justVisiting', undefined, l),
@@ -731,15 +778,16 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
     grad.addColorStop(1, 'rgba(0,0,0,0.08)');
     ctx.fillStyle = grad;
     ctx.fillRect(-w / 2, -d / 2, w, band);
+    bandPattern(ctx, w, d, band, board.districts.indexOf(dist));
     ctx.strokeRect(-w / 2, -d / 2, w, band);
-    ctx.beginPath();
-    ctx.moveTo(-w / 2, -d / 2 + band);
-    ctx.lineTo(w / 2, -d / 2 + band);
-    ctx.stroke();
-    fitText(ctx, name, -d * 0.1 + band * 0.25, w - pad * 2, k * 0.17, 800, 3);
+    // a gold line under the colour
+    ctx.fillStyle = FOIL;
+    ctx.fillRect(-w / 2, -d / 2 + band, w, k * 0.026);
+    inner(-d / 2 + band + k * 0.026);
+    fitText(ctx, name, -d * 0.1 + band * 0.25, w - pad * 2, k * 0.182, 800, 3);
     // small district name for color-independent reading
-    fitText(ctx, (TEXTS[l].districts[def.district!] ?? '').toUpperCase(), -d / 2 + band / 2, w - pad, k * 0.085, 800, 1, 'rgba(255,255,255,0.92)');
-    fitText(ctx, money(def.price!, l), d * 0.36, w - pad * 2, k * (dist.tag ? 0.14 : 0.16), 800, 1);
+    fitText(ctx, (TEXTS[l].districts[def.district!] ?? '').toUpperCase(), -d / 2 + band / 2, w - pad, k * 0.098, 800, 1, 'rgba(255,255,255,0.96)');
+    fitText(ctx, money(def.price!, l), d * 0.36, w - pad * 2, k * (dist.tag ? 0.15 : 0.175), 800, 1, T.price);
     if (dist.tag) {
       ctx.save();
       ctx.translate(0, d * 0.2);
@@ -750,21 +798,23 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
     const deck = def.deck!;
     ctx.fillStyle = deck === 'news' ? '#dfe8f3' : '#e3efd8';
     ctx.fillRect(-w / 2 + 2, -d / 2 + 2, w - 4, d - 4);
+    inner(-d / 2);
     fitText(ctx, name, -d * 0.32, w - pad * 2, k * 0.15, 900, 2);
     ctx.save();
     ctx.translate(0, d * 0.06);
     ICONS[deck](ctx, w * 0.62);
     ctx.restore();
-    ctx.font = `900 ${k * 0.3}px ${FONT}`;
+    ctx.font = `400 ${k * 0.28}px ${DISPLAY}`;
     ctx.fillStyle = deck === 'news' ? '#3d6fb6' : '#2e7a3e';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('?', 0, d * 0.36);
   } else {
     if (def.kind === 'special') {
-      ctx.fillStyle = { wheel: '#fbe3c8', storm: '#dde9f3', exchange: '#e4dcf1' }[def.special!] ?? PAPER;
+      ctx.fillStyle = { wheel: '#fbe3c8', storm: '#dde9f3', exchange: '#e4dcf1' }[def.special!] ?? T.paper;
       ctx.fillRect(-w / 2 + 2, -d / 2 + 2, w - 4, d - 4);
     }
+    inner(-d / 2);
     fitText(ctx, name, -d * 0.3, w - pad * 2, k * 0.15, 800, 2);
     ctx.save();
     ctx.translate(0, d * 0.04);
@@ -776,7 +826,43 @@ function drawField(ctx: CanvasRenderingContext2D, def: FieldDef, g: FieldGeo, k:
   ctx.restore();
 }
 
-const MAP = '#dfe6d2';
+/** A quiet pattern in the colour of a district, so its streets also belong together without the colour. */
+function bandPattern(ctx: CanvasRenderingContext2D, w: number, d: number, band: number, i: number): void {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-w / 2, -d / 2, w, band);
+  ctx.clip();
+  ctx.translate(-w / 2, -d / 2);
+  ctx.strokeStyle = ctx.fillStyle = 'rgba(255,255,255,0.13)';
+  ctx.lineWidth = band * 0.09;
+  const n = 9;
+  const q = w / n;
+  if (i % 4 === 0) for (let x = -band; x < w + band; x += q * 0.7) line(ctx, x, band, x + band, 0);
+  else if (i % 4 === 1) for (let x = 0; x < n; x++) for (let y = 0; y < 4; y++) dot(ctx, (x + (y % 2 ? 0.5 : 0)) * q + q / 4, (y + 0.5) * (band / 4), band * 0.05);
+  else if (i % 4 === 2) for (let y = 0; y < 4; y++) for (let x = 0; x < n; x++) arc(ctx, (x + 0.5) * q, (y + 1) * (band / 3.4), q * 0.42);
+  else
+    for (let x = -1; x < n; x++) {
+      line(ctx, x * q, 0, x * q + band, band);
+      line(ctx, x * q + band, 0, x * q, band);
+    }
+  ctx.restore();
+}
+const line = (c: CanvasRenderingContext2D, a: number, b: number, x: number, y: number) => {
+  c.beginPath();
+  c.moveTo(a, b);
+  c.lineTo(x, y);
+  c.stroke();
+};
+const dot = (c: CanvasRenderingContext2D, x: number, y: number, q: number) => {
+  c.beginPath();
+  c.arc(x, y, q, 0, Math.PI * 2);
+  c.fill();
+};
+const arc = (c: CanvasRenderingContext2D, x: number, y: number, q: number) => {
+  c.beginPath();
+  c.arc(x, y, q, Math.PI, Math.PI * 2);
+  c.stroke();
+};
 
 /** One region of the ring atlas: a world rectangle (one side plus one corner) laid into a row. */
 export interface PrintRegion {
@@ -846,10 +932,11 @@ export function drawRing(canvas: HTMLCanvasElement, L: PrintLayout, boardId: Boa
   const board = getBoard(boardId);
   const geo = boardGeo(board.size);
   const { k, S } = L;
+  const T = THEME[boardId];
   const h = S / 2;
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = LINE;
+  ctx.fillStyle = T.line;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const rowH = L.ringH / 4;
   for (const r of L.regions) {
@@ -863,320 +950,129 @@ export function drawRing(canvas: HTMLCanvasElement, L: PrintLayout, boardId: Boa
     const [ux, uz] = r.u;
     const [vx, vz] = r.v;
     ctx.setTransform(ux, vx, uz, vz, -(ux * ox + uz * oz) + L.gutter, -(vx * ox + vz * oz) + L.gutter + r.rowY);
-    ctx.fillStyle = MAP;
+    ctx.fillStyle = T.paper;
     ctx.fillRect(0, 0, S * k, S * k);
     const [x0, z0, x1, z1] = regionRect(L, r);
     const m = L.gutter / k + 1.2;
     for (const def of board.fields) {
       const f = geo.fields[def.index];
       if (f.x < x0 - m || f.x > x1 + m || f.z < z0 - m || f.z > z1 + m) continue;
-      drawField(ctx, def, f, k, h, l, board, jackpot);
+      drawField(ctx, def, f, k, h, l, board, jackpot, T);
     }
-    ctx.strokeStyle = LINE;
-    ctx.lineWidth = k * 0.03;
-    ctx.strokeRect(k * 0.015, k * 0.015, S * k - k * 0.03, S * k - k * 0.03);
+    ctx.strokeStyle = FOIL;
+    ctx.lineWidth = k * 0.035;
+    ctx.strokeRect(k * 0.017, k * 0.017, S * k - k * 0.035, S * k - k * 0.035);
     ctx.restore();
   }
 }
 
-/** Colours of each board's middle: the ground, the logo banner. */
-const THEME: Record<BoardId, { ground: string; banner: string }> = {
-  compact: { ground: MAP, banner: '#2e6b4a' },
-  big: { ground: MAP, banner: '#2e6b4a' },
-  seaside: { ground: '#f1e3bb', banner: '#1f7f95' },
-  ski: { ground: '#eef3f7', banner: '#a2342c' },
-  tech: { ground: '#dde3ec', banner: '#4b2e83' },
+interface Theme {
+  /** Paper of the fields, the lines between them, the fine lines inside, the prices. */
+  paper: string;
+  line: string;
+  fine: string;
+  price: string;
+  /** The middle: two tones of its ground and the colour of the engraving on it. */
+  ground: string;
+  ground2: string;
+  engrave: string;
+}
+const THEME: Record<BoardId, Theme> = {
+  compact: { paper: '#f7efd9', line: '#4a3c2c', fine: '#c9b48c', price: '#2f6a48', ground: '#dfe9c9', ground2: '#bcd29a', engrave: '#6d8f4e' },
+  big: { paper: '#f2ead8', line: '#3b3a44', fine: '#b9ae98', price: '#2c4a78', ground: '#33527a', ground2: '#1e3452', engrave: '#7fa0c8' },
+  seaside: { paper: '#fbf2de', line: '#3f5a60', fine: '#d3bd92', price: '#0f7286', ground: '#a8e2de', ground2: '#5fbfc6', engrave: '#e9fbf6' },
+  ski: { paper: '#f7f6f2', line: '#4a4652', fine: '#b8bccb', price: '#8c2c36', ground: '#8f3440', ground2: '#651f2b', engrave: '#e2a5a4' },
+  tech: { paper: '#eef0f7', line: '#38345a', fine: '#aeb2d2', price: '#4c2f96', ground: '#2b2358', ground2: '#17132f', engrave: '#7d6fe0' },
 };
 
-/** The middle of the board: a map of the place, logo banner and the places for the two decks. */
+/** The middle of the board: an engraved ground for the little world, the decks and the dice. */
 export function drawCenter(canvas: HTMLCanvasElement, L: PrintLayout, l: Lang, boardId: BoardId = 'big'): void {
-  const k = L.kc;
-  const px = L.S * k;
-  const inner = L.C * k;
-  const innerW = px - inner * 2;
-  const half = L.S / 2;
-  const theme = THEME[boardId] ?? THEME.big;
+  const T = THEME[boardId];
+  const n = canvas.width;
   const ctx = canvas.getContext('2d')!;
-  ctx.setTransform(1, 0, 0, 1, -inner, -inner);
-  ctx.fillStyle = theme.ground;
-  ctx.fillRect(0, 0, px, px);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(inner, inner, innerW, innerW);
-  ctx.clip();
-  if (boardId === 'seaside') drawBay(ctx, px, inner, innerW, k);
-  else if (boardId === 'ski') drawMountains(ctx, px, inner, innerW, k);
-  else if (boardId === 'tech') drawCircuits(ctx, px, inner, innerW, k);
-  else drawCity(ctx, px, inner, innerW, k);
-  ctx.restore();
-  // logo banner across the middle (diagonal)
-  ctx.save();
-  ctx.translate(px / 2, px / 2);
-  ctx.rotate(-Math.PI / 4);
-  const bw = innerW * 0.92;
-  const bh = k * 1.0;
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  roundRect(ctx, -bw / 2 + k * 0.05, -bh / 2 + k * 0.07, bw, bh, k * 0.2);
-  ctx.fill();
-  ctx.fillStyle = theme.banner;
-  roundRect(ctx, -bw / 2, -bh / 2, bw, bh, k * 0.2);
-  ctx.fill();
-  ctx.strokeStyle = '#f3e3b0';
-  ctx.lineWidth = k * 0.04;
-  roundRect(ctx, -bw / 2 + k * 0.08, -bh / 2 + k * 0.08, bw - k * 0.16, bh - k * 0.16, k * 0.14);
-  ctx.stroke();
-  ctx.fillStyle = '#f7ecd0';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `900 ${k * 0.62}px ${FONT}`;
-  const logo = t('boardLogo', undefined, l);
-  ctx.save();
-  const lw = ctx.measureText(logo).width;
-  if (lw > bw * 0.86) ctx.scale((bw * 0.86) / lw, 1);
-  ctx.fillText(logo, 0, -k * 0.04);
-  ctx.restore();
-  ctx.font = `800 ${k * 0.16}px ${FONT}`;
-  ctx.fillStyle = '#f3e3b0';
-  const sub = boardId === 'seaside' || boardId === 'ski' || boardId === 'tech' ? t(`boardSub_${boardId}`, undefined, l) : t('boardSub', undefined, l);
-  ctx.fillStyle = boardId === 'ski' || boardId === 'tech' ? theme.banner : '#f3e3b0';
-  ctx.fillText(sub, 0, bh / 2 + k * 0.22);
-  ctx.restore();
-  // deck spots
+  // world units from the middle
+  const u = n / (L.S - 2 * L.C);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const bg = ctx.createRadialGradient(n / 2, n / 2, n * 0.25, n / 2, n / 2, n * 0.72);
+  bg.addColorStop(0, T.ground);
+  bg.addColorStop(1, T.ground2);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, n, n);
+  ctx.translate(n / 2, n / 2);
+  const half = n / 2;
+  // guilloche: wavy rings like on a banknote
+  ctx.strokeStyle = T.engrave;
+  ctx.globalAlpha = 0.34;
+  ctx.lineWidth = Math.max(1, u * 0.012);
+  const waves = 24;
+  for (let ring = 0; ring < 22; ring++) {
+    const R = half * (0.5 + ring * 0.045);
+    ctx.beginPath();
+    for (let i = 0; i <= 360; i++) {
+      const a = (i / 360) * Math.PI * 2;
+      const q = R + Math.sin(a * waves + (ring % 2 ? Math.PI : 0)) * u * 0.085 + Math.sin(a * 8) * u * 0.05;
+      ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+    }
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // frame: foil lines with a step in the corners
+  const step = u * 0.3;
+  const box = (e: number, w: number) => {
+    const q = half - e;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+      const pts = sx === sz ? [[q, q - step], [q - step, q - step], [q - step, q]] : [[q - step, q], [q - step, q - step], [q, q - step]];
+      for (const [x, z] of pts) ctx.lineTo(sx * x, sz * z);
+    }
+    ctx.closePath();
+    ctx.stroke();
+  };
+  ctx.strokeStyle = FOIL;
+  box(u * 0.09, u * 0.028);
+  ctx.globalAlpha = 0.8;
+  box(u * 0.15, u * 0.01);
+  ctx.globalAlpha = 1;
+  // a star in each corner
+  for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+    ctx.fillStyle = FOIL;
+    ctx.save();
+    ctx.translate(sx * (half - u * 0.24), sz * (half - u * 0.24));
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const q = u * (i % 2 ? 0.035 : i % 4 ? 0.06 : 0.095);
+      ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+  // the shade of the medallion on the paper
+  const R = worldRadius(L.S, L.C) + RIM;
+  const shade = ctx.createRadialGradient(0, 0, R * u * 0.98, 0, 0, (R + 0.16) * u);
+  shade.addColorStop(0, 'rgba(0,0,0,0.42)');
+  shade.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(-half, -half, n, n);
+  // the places of the two decks
   for (const spot of deckSpots(L.S, L.C)) {
     ctx.save();
-    ctx.translate((spot.x + half) * k, (spot.z + half) * k);
+    ctx.translate(spot.x * u, spot.z * u);
     ctx.rotate(-spot.rot);
-    const w = spot.w * k * 1.12;
-    const h = spot.h * k * 1.12;
-    ctx.setLineDash([k * 0.08, k * 0.06]);
-    ctx.strokeStyle = spot.deck === 'news' ? '#3d6fb6' : '#2e7a3e';
-    ctx.lineWidth = k * 0.025;
-    roundRect(ctx, -w / 2, -h / 2, w, h, k * 0.08);
+    const w = (spot.w + 0.17) * u;
+    const h = (spot.h + 0.17) * u;
+    ctx.fillStyle = spot.deck === 'news' ? '#27528f' : '#1f6a35';
+    roundRect(ctx, -w / 2, -h / 2, w, h, u * 0.08);
+    ctx.fill();
+    ctx.strokeStyle = FOIL;
+    ctx.lineWidth = u * 0.025;
     ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.font = `800 ${k * 0.13}px ${FONT}`;
-    ctx.fillStyle = spot.deck === 'news' ? '#3d6fb6' : '#2e7a3e';
-    ctx.textAlign = 'center';
-    ctx.fillText(TEXTS[l].decks[spot.deck].toUpperCase(), 0, h / 2 + k * 0.16);
     ctx.restore();
   }
+  void l;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
-
-type Painter = (ctx: CanvasRenderingContext2D, px: number, inner: number, innerW: number, k: number) => void;
-
-/** The city: streets, a river and parks (the original boards). */
-const drawCity: Painter = (ctx, px, inner, innerW, k) => {
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.lineWidth = k * 0.09;
-  const step = innerW / 7;
-  for (let i = 1; i < 7; i++) {
-    ctx.beginPath();
-    ctx.moveTo(inner + i * step, inner);
-    ctx.lineTo(inner + i * step + step * 0.3, px - inner);
-    ctx.moveTo(inner, inner + i * step);
-    ctx.lineTo(px - inner, inner + i * step - step * 0.2);
-    ctx.stroke();
-  }
-  // river
-  ctx.strokeStyle = '#a9cbe0';
-  ctx.lineWidth = k * 0.45;
-  ctx.beginPath();
-  ctx.moveTo(inner - k, px * 0.72);
-  ctx.bezierCurveTo(px * 0.35, px * 0.58, px * 0.55, px * 0.9, px - inner + k, px * 0.66);
-  ctx.stroke();
-  // parks
-  ctx.fillStyle = '#bcd7a8';
-  for (const [x, y, r] of [
-    [0.3, 0.3, 0.07],
-    [0.72, 0.38, 0.05],
-    [0.4, 0.82, 0.045],
-  ]) {
-    ctx.beginPath();
-    ctx.ellipse(px * x, px * y, px * r * 1.3, px * r, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  }
-};
-
-/** Sunny Bay: sand, the sea with waves, a pier, palms and beach umbrellas. */
-const drawBay: Painter = (ctx, px, inner, innerW, k) => {
-  // the sea fills the far corner, with a wavy shore
-  ctx.fillStyle = '#8cc6df';
-  ctx.beginPath();
-  ctx.moveTo(px - inner, inner);
-  ctx.lineTo(inner, inner);
-  ctx.lineTo(inner, inner + innerW * 0.38);
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    const x = inner + innerW * t;
-    const y = inner + innerW * (0.38 - 0.3 * t) + Math.sin(t * Math.PI * 5) * k * 0.12;
-    ctx.lineTo(x, y);
-  }
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = k * 0.05;
-  for (const [x, y] of [
-    [0.25, 0.12],
-    [0.55, 0.08],
-    [0.18, 0.26],
-    [0.75, 0.05],
-  ]) {
-    ctx.beginPath();
-    for (let i = 0; i < 3; i++) ctx.arc(inner + innerW * x + i * k * 0.3, inner + innerW * y, k * 0.15, Math.PI * 1.1, Math.PI * 1.9);
-    ctx.stroke();
-  }
-  // pier
-  ctx.fillStyle = '#b48a5a';
-  ctx.save();
-  ctx.translate(inner + innerW * 0.62, inner + innerW * 0.2);
-  ctx.rotate(-0.8);
-  ctx.fillRect(-k * 0.12, -innerW * 0.22, k * 0.24, innerW * 0.26);
-  ctx.restore();
-  // palms and umbrellas on the sand
-  for (const [x, y] of [
-    [0.12, 0.6],
-    [0.82, 0.48],
-    [0.6, 0.88],
-  ]) {
-    const cx = inner + innerW * x;
-    const cy = inner + innerW * y;
-    ctx.fillStyle = '#7a5434';
-    ctx.fillRect(cx - k * 0.04, cy - k * 0.1, k * 0.08, k * 0.4);
-    ctx.fillStyle = '#4c9a52';
-    for (let a = 0; a < 5; a++) {
-      ctx.beginPath();
-      ctx.ellipse(cx + Math.cos(a * 1.25) * k * 0.18, cy - k * 0.12 + Math.sin(a * 1.25) * k * 0.1, k * 0.2, k * 0.07, a * 1.25, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  const cols = ['#d64b3f', '#f2c94c', '#3f7fb5'];
-  for (const [i, [x, y]] of [
-    [0.3, 0.72],
-    [0.88, 0.75],
-    [0.45, 0.55],
-  ].entries()) {
-    const cx = inner + innerW * x;
-    const cy = inner + innerW * y;
-    for (let a = 0; a < 6; a++) {
-      ctx.fillStyle = a % 2 ? '#fbf7ec' : cols[i];
-      ctx.beginPath();
-      ctx.moveTo(cx, cy);
-      ctx.arc(cx, cy, k * 0.26, (a / 6) * Math.PI * 2, ((a + 1) / 6) * Math.PI * 2);
-      ctx.fill();
-    }
-  }
-};
-
-/** Snowpeak: snowy mountains, pine trees and ski tracks. */
-const drawMountains: Painter = (ctx, px, inner, innerW, k) => {
-  const peak = (x: number, y: number, w: number, h: number) => {
-    ctx.fillStyle = '#9fb3c8';
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2, y);
-    ctx.lineTo(x, y - h);
-    ctx.lineTo(x + w / 2, y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fbfdff';
-    ctx.beginPath();
-    ctx.moveTo(x - w * 0.16, y - h * 0.68);
-    ctx.lineTo(x, y - h);
-    ctx.lineTo(x + w * 0.16, y - h * 0.68);
-    ctx.lineTo(x + w * 0.06, y - h * 0.62);
-    ctx.lineTo(x - w * 0.04, y - h * 0.7);
-    ctx.closePath();
-    ctx.fill();
-  };
-  peak(inner + innerW * 0.22, inner + innerW * 0.42, innerW * 0.42, innerW * 0.34);
-  peak(inner + innerW * 0.55, inner + innerW * 0.36, innerW * 0.5, innerW * 0.32);
-  peak(inner + innerW * 0.85, inner + innerW * 0.46, innerW * 0.4, innerW * 0.3);
-  // ski tracks
-  ctx.strokeStyle = 'rgba(80,110,140,0.35)';
-  ctx.lineWidth = k * 0.04;
-  ctx.setLineDash([k * 0.12, k * 0.1]);
-  for (const x0 of [0.3, 0.62]) {
-    ctx.beginPath();
-    ctx.moveTo(inner + innerW * x0, inner + innerW * 0.3);
-    ctx.bezierCurveTo(inner + innerW * (x0 - 0.1), inner + innerW * 0.55, inner + innerW * (x0 + 0.12), inner + innerW * 0.7, inner + innerW * (x0 - 0.04), inner + innerW * 0.95);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  // pines
-  for (const [x, y, sc] of [
-    [0.1, 0.62, 1],
-    [0.16, 0.7, 0.8],
-    [0.78, 0.66, 1.1],
-    [0.86, 0.74, 0.8],
-    [0.46, 0.84, 0.9],
-    [0.52, 0.9, 0.7],
-    [0.92, 0.9, 1],
-  ]) {
-    const cx = inner + innerW * x;
-    const cy = inner + innerW * y;
-    ctx.fillStyle = '#2f6b47';
-    for (let i = 0; i < 3; i++) {
-      const w = k * 0.34 * sc * (1 - i * 0.22);
-      const yy = cy - i * k * 0.16 * sc;
-      ctx.beginPath();
-      ctx.moveTo(cx - w / 2, yy);
-      ctx.lineTo(cx, yy - k * 0.3 * sc);
-      ctx.lineTo(cx + w / 2, yy);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillStyle = '#6b4a2a';
-    ctx.fillRect(cx - k * 0.03, cy, k * 0.06, k * 0.08 * sc);
-  }
-};
-
-/** Byte City: circuit lines between chips. */
-const drawCircuits: Painter = (ctx, px, inner, innerW, k) => {
-  ctx.strokeStyle = '#a7b8d6';
-  ctx.lineWidth = k * 0.05;
-  ctx.fillStyle = '#a7b8d6';
-  const step = innerW / 9;
-  for (let i = 1; i < 9; i++) {
-    const x = inner + i * step;
-    const bend = ((i * 37) % 5) / 5;
-    ctx.beginPath();
-    ctx.moveTo(x, inner);
-    ctx.lineTo(x, inner + innerW * (0.2 + bend * 0.4));
-    ctx.lineTo(x + step * 0.5, inner + innerW * (0.2 + bend * 0.4) + step * 0.5);
-    ctx.lineTo(x + step * 0.5, px - inner);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x + step * 0.5, inner + innerW * (0.2 + bend * 0.4) + step * 0.5, k * 0.07, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (const [x, y, w] of [
-    [0.25, 0.3, 0.14],
-    [0.7, 0.62, 0.16],
-    [0.36, 0.78, 0.1],
-    [0.78, 0.22, 0.1],
-  ]) {
-    const cx = inner + innerW * x;
-    const cy = inner + innerW * y;
-    const ww = innerW * w;
-    ctx.fillStyle = '#4b5563';
-    roundRect(ctx, cx - ww / 2, cy - ww / 2, ww, ww, k * 0.06);
-    ctx.fill();
-    ctx.strokeStyle = '#4b5563';
-    ctx.lineWidth = k * 0.035;
-    for (let i = 0; i < 4; i++) {
-      const o = -ww / 2 + (i + 0.5) * (ww / 4);
-      ctx.beginPath();
-      ctx.moveTo(cx + o, cy - ww / 2 - k * 0.1);
-      ctx.lineTo(cx + o, cy + ww / 2 + k * 0.1);
-      ctx.moveTo(cx - ww / 2 - k * 0.1, cy + o);
-      ctx.lineTo(cx + ww / 2 + k * 0.1, cy + o);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#7fd18b';
-    ctx.fillRect(cx - ww * 0.3, cy - ww * 0.3, ww * 0.6, ww * 0.6);
-    ctx.strokeStyle = '#a7b8d6';
-    ctx.lineWidth = k * 0.05;
-  }
-};
 
 export interface DeckSpot {
   deck: 'news' | 'luck';
@@ -1190,11 +1086,12 @@ export interface DeckSpot {
 /** Where the two card decks lie (world units, y up). */
 export function deckSpots(S: number, C: number): DeckSpot[] {
   const inner = S / 2 - C;
-  const o = inner * 0.52;
-  const w = Math.min(1.1, inner * 0.32);
-  const h = w * 1.45;
+  const w = inner > 4 ? 1.08 : 0.92;
+  const h = w * 1.38;
+  // as far out in their corners as they fit, on the diagonal
+  const o = inner - (w / 2 + 0.16 + h / 2) / Math.SQRT2;
   return [
-    { deck: 'news', x: -o, z: -o, rot: -Math.PI / 4, w, h },
-    { deck: 'luck', x: o, z: o, rot: -Math.PI / 4, w, h },
+    { deck: 'news', x: -o, z: -o, rot: Math.PI / 4, w, h },
+    { deck: 'luck', x: o, z: o, rot: Math.PI / 4, w, h },
   ];
 }

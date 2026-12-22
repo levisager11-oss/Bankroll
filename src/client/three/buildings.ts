@@ -360,6 +360,9 @@ function one(board: BoardId, kind: 'shop' | 'tower', v: number, color: string): 
   }
   return g;
 }
+/** One building by itself (for the box with the spare ones). Shared: do not change or free it. */
+export const spareBuilding = (board: BoardId, kind: 'shop' | 'tower', v: number, color: string): THREE.BufferGeometry => one(board, kind, v, color);
+
 /** Another board is on the table: its buildings are not needed any more. */
 export function dropBuildings(): void {
   for (const g of cache.values()) g.dispose();

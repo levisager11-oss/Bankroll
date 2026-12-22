@@ -199,6 +199,15 @@ export class Kit {
     return this;
   }
 
+  /** A copy of something built before (by another kit). */
+  put(g: THREE.BufferGeometry, pos: V3, rot: V3 = [0, 0, 0], scale = 1): this {
+    _m.compose(_p.set(...pos), _q.setFromEuler(_e.set(rot[0], rot[1], rot[2], 'YXZ')), _s.setScalar(scale)).premultiply(this.stack[this.stack.length - 1]);
+    const c = g.clone().applyMatrix4(_m);
+    this.parts.push(c);
+    this.triangles += c.getAttribute('position').count / 3;
+    return this;
+  }
+
   box(size: V3, pos: V3, s: Stuff, o: PartOpts & { edge?: number } = {}): this {
     return this.add(chamferBox(size[0], size[1], size[2], o.edge ?? Math.min(0.012, Math.min(...size) * 0.14)), pos, s, o);
   }

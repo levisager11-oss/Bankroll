@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { BoardId } from '../../engine/types';
 import { gable } from './buildings';
+import { RIM } from './layout';
 import { dice, Kit, setGrain, wall, type V3 } from './kit';
 import { of, stuff, world as uniforms, type Stuff } from './stuff';
 
@@ -13,9 +14,6 @@ const PI = Math.PI;
 const TAU = PI * 2;
 const ACROSS: V3 = [PI / 2, 0, 0];
 
-/** Radius of the landscape, and of the whole medallion with its lettering, for a board. */
-export const worldRadius = (S: number, C: number): number => S / 2 - C - 1.22;
-export const RIM = 0.27;
 /** Height of the ground of the little world over the board. */
 const G = 0.07;
 

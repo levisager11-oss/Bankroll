@@ -29,6 +29,10 @@ export interface BoardGeo {
   fields: FieldGeo[];
 }
 
+/** Radius of the little world in the middle of the board, and width of the ring with the names round it. */
+export const worldRadius = (S: number, C: number): number => S / 2 - C - 1.22;
+export const RIM = 0.27;
+
 const SIDE_ROT = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
 
 export function boardGeo(size: number): BoardGeo {

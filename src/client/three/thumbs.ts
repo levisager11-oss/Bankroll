@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import type { ColorId, PieceId } from '../../engine/types';
 import { PLAYER_COLORS } from '../core/colors';
 import { thumbsVersion } from '../core/thumbs';
-import { makePiece } from './models';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { makePiece } from './pieces';
 
 const cache = new Map<string, string>();
 let renderer: THREE.WebGLRenderer | null = null;
@@ -29,8 +30,12 @@ function setup(): boolean {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
     scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xfff2dd, 0x6a4a30, 1.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture;
+    scene.environmentIntensity = 0.42;
+    pm.dispose();
+    scene.add(new THREE.HemisphereLight(0xfff2dd, 0x6a4a30, 0.8));
+    const sun = new THREE.DirectionalLight(0xffffff, 2.4);
     sun.position.set(2, 4, 3);
     scene.add(sun);
     camera = new THREE.PerspectiveCamera(30, 1, 0.1, 20);
