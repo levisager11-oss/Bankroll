@@ -87,59 +87,22 @@ export function canvasTexture(c: HTMLCanvasElement, repeat = 1, srgb = true): TH
 
 let cache: Materials | null = null;
 
+/** The table top and what stands on it in glass; everything else is `stuff()`. */
 export interface Materials {
-  woodLight: THREE.MeshStandardMaterial;
-  woodMid: THREE.MeshStandardMaterial;
-  woodDark: THREE.MeshStandardMaterial;
   table: THREE.MeshStandardMaterial;
   glass: THREE.MeshStandardMaterial;
-  tire: THREE.MeshStandardMaterial;
-  cream: THREE.MeshStandardMaterial;
-  sign: THREE.MeshStandardMaterial;
-  metal: THREE.MeshStandardMaterial;
-  lamp: THREE.MeshStandardMaterial;
-  roof: THREE.MeshStandardMaterial;
-  towerPaint: THREE.MeshStandardMaterial;
-  boardEdge: THREE.MeshStandardMaterial;
-  pip: THREE.MeshStandardMaterial;
   paintGrain: THREE.Texture;
-  paint(color: string): THREE.MeshStandardMaterial;
 }
 
 export function materials(): Materials {
   if (cache) return cache;
-  const light = canvasTexture(wood('light'));
-  const mid = canvasTexture(wood('mid'));
-  const dark = canvasTexture(wood('dark'));
   const grain = canvasTexture(wood('grain'));
   const tableTex = canvasTexture(wood('table'), 1);
   woodDone();
-  const paints = new Map<string, THREE.MeshStandardMaterial>();
-  const std = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
   cache = {
-    woodLight: std({ map: light, roughness: 0.62 }),
-    woodMid: std({ map: mid, roughness: 0.6 }),
-    woodDark: std({ map: dark, roughness: 0.6 }),
-    table: std({ map: tableTex, roughness: 0.58, color: 0xd8c2a8 }),
-    glass: std({ color: 0x1f3346, roughness: 0.22, metalness: 0.15 }),
-    tire: std({ color: 0x2c2724, roughness: 0.85 }),
-    cream: std({ color: 0xf4ead6, map: grain, roughness: 0.5 }),
-    sign: std({ color: 0xf6c94a, map: grain, roughness: 0.45, emissive: 0x2a1c00, emissiveIntensity: 0.2 }),
-    metal: std({ color: 0xc8c3ba, roughness: 0.35, metalness: 0.55 }),
-    lamp: std({ color: 0xfff4d6, roughness: 0.3, emissive: 0xffe9b0, emissiveIntensity: 0.35 }),
-    roof: std({ color: 0x3f8f5a, map: grain, roughness: 0.5 }),
-    towerPaint: std({ color: 0xb8423a, map: grain, roughness: 0.48 }),
-    boardEdge: std({ color: 0x2f4c3c, roughness: 0.8 }),
-    pip: std({ color: 0x2a1a10, roughness: 0.7 }),
+    table: new THREE.MeshStandardMaterial({ map: tableTex, roughness: 0.58, color: 0xd8c2a8 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x1f3346, roughness: 0.22, metalness: 0.15 }),
     paintGrain: grain,
-    paint(color: string) {
-      let m = paints.get(color);
-      if (!m) {
-        m = std({ color: new THREE.Color(color), map: grain, roughness: 0.42, metalness: 0.02 });
-        paints.set(color, m);
-      }
-      return m;
-    },
   };
   return cache;
 }

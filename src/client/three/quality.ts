@@ -17,6 +17,8 @@ export interface Gfx {
   /** Scale for the size of the props' textures. */
   propTex: number;
   maxTex: number;
+  /** The finish of the picture (post.ts): 2 everything, 1 only glow and grading, 0 none. */
+  finish: 0 | 1 | 2;
   gpu: string;
 }
 
@@ -69,17 +71,16 @@ export function detectGfx(r: THREE.WebGLRenderer): Gfx {
     }
   })();
   const base = {
-    // Phones stop at 2: above that the board costs much more battery for a difference that is hard
-    // to see on a small screen. Computers keep 2.5.
-    high: { prStart: Math.min(dpr, touch ? 2 : 2.5), ringPx: touch ? 384 : 512, centerPx: touch ? 144 : 160, shadow: 2048, propTex: 1 },
-    medium: { prStart: floor, ringPx: 320, centerPx: 128, shadow: 2048, propTex: 1 },
-    low: { prStart: floor, ringPx: 224, centerPx: 96, shadow: 1024, propTex: 0.5 },
+    // 2 is enough: above that the board costs much more for a difference that is hard to see
+    high: { prStart: floor, ringPx: touch ? 384 : 512, centerPx: touch ? 144 : 160, shadow: 2048, propTex: 1, finish: 2 as const },
+    medium: { prStart: floor, ringPx: 320, centerPx: 128, shadow: 2048, propTex: 1, finish: touch ? (0 as const) : (1 as const) },
+    low: { prStart: floor, ringPx: 224, centerPx: 96, shadow: 1024, propTex: 0.5, finish: 0 as const },
   }[tier];
   return { tier, dpr, prFloor: floor, maxTex, gpu, ...base };
 }
 
-/** What to give up, in this order, when frames stay slow: shadow detail and extras first. */
-export const STEPS = ['shadowRes', 'propShadows', 'shadows', 'resolution'] as const;
+/** What to give up, in this order, when frames stay slow: the finish of the picture and shadow detail first. */
+export const STEPS = ['lens', 'finish', 'shadowRes', 'propShadows', 'shadows', 'resolution'] as const;
 
 /** Highest pixel ratio of the battery saver. */
 export const SAVER_PIXEL_RATIO = 1.5;
@@ -92,6 +93,7 @@ export interface QualityState {
   /** Shadows at all. */
   shadows: boolean;
   pixelRatio: number;
+  finish: 0 | 1 | 2;
 }
 
 /**
@@ -99,13 +101,14 @@ export interface QualityState {
  * is always the lowest level, with a pixel ratio of at most 1.5; turned off again, the device is
  * back at the level the automatic steps had reached.
  */
-export function qualityState(g: Pick<Gfx, 'shadow' | 'prStart' | 'prFloor'>, steps: number, saver: boolean): QualityState {
+export function qualityState(g: Pick<Gfx, 'shadow' | 'prStart' | 'prFloor' | 'finish'>, steps: number, saver: boolean): QualityState {
   const n = saver ? STEPS.length : Math.max(0, Math.min(STEPS.length, steps));
   return {
-    shadowMap: n >= 1 ? Math.min(1024, g.shadow) : g.shadow,
-    propShadows: n < 2,
-    shadows: n < 3,
-    pixelRatio: saver ? Math.min(g.prFloor, SAVER_PIXEL_RATIO) : n >= 4 ? g.prFloor : g.prStart,
+    shadowMap: n >= 3 ? Math.min(1024, g.shadow) : g.shadow,
+    propShadows: n < 4,
+    shadows: n < 5,
+    pixelRatio: saver ? Math.min(g.prFloor, SAVER_PIXEL_RATIO) : n >= 6 ? g.prFloor : g.prStart,
+    finish: n >= 2 ? 0 : (Math.min(g.finish, 2 - n) as 0 | 1 | 2),
   };
 }
 

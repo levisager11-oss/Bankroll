@@ -8,7 +8,7 @@ import { loadSave } from '../core/save';
 import { tokiEvent } from '../core/toki';
 import { isUnlocked, lookKey, LOOKS, progress, type Look, type Need } from '../core/looks';
 import { useEffect } from 'preact/hooks';
-import { stage, stageReady } from '../app';
+import { stage } from '../app';
 import type { DiceLook, TableLook } from '../../host/protocol';
 import type { PieceId } from '../../engine/types';
 import { PieceImg } from './common';
@@ -19,7 +19,8 @@ import { lang, t } from '../i18n/index';
 import { Btn, Field, Seg, Toggle } from './common';
 import { play } from '../audio/sfx';
 import { howtoIcon, Icon } from './icons';
-import { ProfileEditor, RulesEditor, type RulesValue } from './Editors';
+import { BoardPicker, ColorPicker, ProfileEditor, RulesEditor, type RulesValue } from './Editors';
+import { Logo } from './Logo';
 
 /** Start a quick game against the computers from the setup, in one tap. */
 export function startQuick(): void {
@@ -53,21 +54,16 @@ export function Title() {
   };
   return (
     <div class="screen title-screen">
-      <div class="title-card lid">
-        <div class="lid-art">
-          <Skyline />
-          <h1 class="logo" aria-label="Bankroll">
-            <span class="logo-sign" aria-hidden="true">
-              {'BANKROLL'.split('').map((ch, i) => (
-                <span class={`logo-l logo-l${i}`}>{ch}</span>
-              ))}
-            </span>
-            <span class="logo-seal" aria-hidden="true">
-              $
-            </span>
-          </h1>
-          <p class="tagline">{t('tagline')}</p>
-        </div>
+      <header class="title-top" data-cover="top">
+        <h1 class="logo" aria-label="Bankroll">
+          <Logo />
+        </h1>
+        <p class="tagline">{t('tagline')}</p>
+      </header>
+      <div class="title-boards" data-cover="bottom">
+        <BoardPicker small value={p.setup.board} onChange={(board) => setProfile((x) => ({ ...x, setup: { ...x.setup, board } }))} />
+      </div>
+      <div class="title-menu" data-cover="menu">
         <div class="menu-col">
           {save && (
             <Btn kind="primary" big wide onClick={cont} testid="btn-continue">
@@ -106,34 +102,13 @@ export function Title() {
             </Btn>
           </div>
         </div>
-        <div class="lid-print">
-          <span>
-            <Icon name="people" size={16} /> 2–8
-          </span>
-          {p.stats.games > 0 ? (
-            <span class="record">
-              {t('lifetime')}: {t('lifetimeLine', { games: p.stats.games, wins: p.stats.wins })}
-            </span>
-          ) : (
-            <span class="record">Nº 001</span>
-          )}
-        </div>
+        {p.stats.games > 0 && (
+          <p class="record">
+            {t('lifetime')}: {t('lifetimeLine', { games: p.stats.games, wins: p.stats.wins })}
+          </p>
+        )}
       </div>
     </div>
-  );
-}
-
-/** A little printed city skyline behind the logo (the art on the box lid). */
-function Skyline() {
-  return (
-    <svg class="skyline" viewBox="0 0 320 70" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <path
-        d="M0 70V48h14V36h10v12h8V22h16v26h6V40h12v-8h4v8h10v30zM88 70V30l12-8 12 8v40zM118 70V44h10V12h18v32h8V34h14v36zM176 70V26h6V16h10v10h6v44zM204 70V40h20V30h12v40zM240 70V18l9-8 9 8v52zM262 70V36h14v-8h12v42zM292 70V44h10V34h18v36z"
-        fill="#1f7a4a"
-        opacity="0.16"
-      />
-      <path d="M0 69.5h320" stroke="#1f1a17" stroke-width="1" opacity="0.25" />
-    </svg>
   );
 }
 
@@ -152,14 +127,6 @@ export function Setup() {
       const keep = (quick ?? x.setup.quick) ? { board: rest.board ?? x.setup.board, auctions: rest.auctions ?? x.setup.auctions, jackpot: rest.jackpot ?? x.setup.jackpot, turnTimer: rest.turnTimer ?? x.setup.turnTimer } : rest;
       return { ...x, speed: speed ?? x.speed, setup: { ...x.setup, ...keep, quick: quick ?? x.setup.quick } };
     });
-  // show the chosen board on the table behind the menu
-  const ready3d = useStore(stageReady);
-  useEffect(() => {
-    const sc = stage.scene;
-    if (!sc || sc.boardId === su.board) return;
-    sc.setBoard(su.board, lang.value, su.jackpot);
-    sc.focusOverview(null, true);
-  }, [su.board, ready3d]);
   const saveLevels = (l: BotLevel[]) => {
     setLevels(l);
     setProfile((x) => ({ ...x, setup: { ...x.setup, levels: l } }));
@@ -172,43 +139,48 @@ export function Setup() {
   };
   return (
     <div class="screen">
-      <div class="panel paper panel-setup">
+      <div class="panel paper panel-setup" data-cover="menu">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={() => go('title')} testid="btn-back">
             <Icon name="back" size={18} /> {t('back')}
           </Btn>
           <h2>{t('setupTitle')}</h2>
         </div>
-        <div class="panel-body">
-          <ProfileEditor
-            name={p.name}
-            piece={p.piece}
-            color={p.color}
-            onName={(name) => setProfile((x) => ({ ...x, name }))}
-            onPiece={(piece) => setProfile((x) => ({ ...x, piece }))}
-            onColor={(color) => setProfile((x) => ({ ...x, color }))}
-          />
-          <Field label={`${t('computers')} (${levels.length})`}>
-            <div class="bot-list">
-              {levels.map((lv, i) => (
-                <div class="bot-row">
-                  <span class="bot-name">
-                    <Icon name="robot" size={20} /> {i + 1}
-                  </span>
-                  <Seg value={lv} onChange={(x) => saveLevels(levels.map((y, j) => (j === i ? x : y)))} options={(['easy', 'normal', 'hard'] as const).map((x) => ({ value: x, label: t(`level_${x}`) }))} />
-                  <button type="button" class="icon-btn" aria-label={t('remove')} disabled={levels.length <= 1} onClick={() => saveLevels(levels.filter((_, j) => j !== i))} data-testid={`bot-remove-${i}`}>
-                    <Icon name="close" size={18} />
-                  </button>
-                </div>
-              ))}
-              {levels.length < 7 && (
-                <Btn small onClick={() => saveLevels([...levels, levels[levels.length - 1] ?? 'normal'])} testid="bot-add">
-                  <Icon name="plus" size={18} /> {t('addComputer')}
-                </Btn>
-              )}
-            </div>
-          </Field>
-          <RulesEditor value={rules} onChange={setRules} />
+        <div class="panel-body setup-cols">
+          <section>
+            <RulesEditor part="game" value={rules} onChange={setRules} />
+            <Field label={`${t('computers')} (${levels.length})`}>
+              <div class="bot-list">
+                {levels.map((lv, i) => (
+                  <div class="bot-row">
+                    <span class="bot-name">
+                      <Icon name="robot" size={20} /> {i + 1}
+                    </span>
+                    <Seg value={lv} onChange={(x) => saveLevels(levels.map((y, j) => (j === i ? x : y)))} options={(['easy', 'normal', 'hard'] as const).map((x) => ({ value: x, label: t(`level_${x}`) }))} />
+                    <button type="button" class="icon-btn" aria-label={t('remove')} disabled={levels.length <= 1} onClick={() => saveLevels(levels.filter((_, j) => j !== i))} data-testid={`bot-remove-${i}`}>
+                      <Icon name="close" size={18} />
+                    </button>
+                  </div>
+                ))}
+                {levels.length < 7 && (
+                  <Btn small onClick={() => saveLevels([...levels, levels[levels.length - 1] ?? 'normal'])} testid="bot-add">
+                    <Icon name="plus" size={18} /> {t('addComputer')}
+                  </Btn>
+                )}
+              </div>
+            </Field>
+          </section>
+          <section>
+            <ProfileEditor
+              name={p.name}
+              piece={p.piece}
+              color={p.color}
+              onName={(name) => setProfile((x) => ({ ...x, name }))}
+              onPiece={(piece) => setProfile((x) => ({ ...x, piece }))}
+              onColor={(color) => setProfile((x) => ({ ...x, color }))}
+            />
+            <RulesEditor part="house" value={rules} onChange={setRules} />
+          </section>
         </div>
         <div class="panel-foot">
           <Btn kind="primary" big wide onClick={start} testid="btn-start">
@@ -225,7 +197,7 @@ export function Settings() {
   useStore(lang);
   return (
     <div class="screen">
-      <div class="panel paper">
+      <div class="panel paper" data-cover="menu">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={() => go('title')} testid="btn-back">
             <Icon name="back" size={18} /> {t('back')}
@@ -328,7 +300,7 @@ export function HowTo() {
   useStore(lang);
   return (
     <div class="screen">
-      <div class="panel paper booklet">
+      <div class="panel paper booklet" data-cover="menu">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={() => go('title')} testid="btn-back">
             <Icon name="back" size={18} /> {t('back')}
@@ -372,7 +344,7 @@ export function lookName(l: Pick<Look, 'kind' | 'id'>): string {
 function LookPic(props: { look: Look }) {
   const p = useStore(profile);
   const l = props.look;
-  if (l.kind === 'piece') return <PieceImg piece={l.id as PieceId} color={p.color} size={46} />;
+  if (l.kind === 'piece') return <PieceImg piece={l.id as PieceId} color={p.color} size={58} plain />;
   if (l.kind === 'dice') {
     const [face, pip] = DICE_SWATCH[l.id as DiceLook];
     return (
@@ -450,7 +422,7 @@ export function Collection() {
   );
   return (
     <div class="screen">
-      <div class="panel paper panel-looks">
+      <div class="panel paper panel-looks" data-cover="menu">
         <div class="panel-head">
           <Btn small kind="ghost" onClick={() => go('title')} testid="btn-back">
             <Icon name="back" size={18} /> {t('back')}
@@ -458,6 +430,14 @@ export function Collection() {
           <h2>{t('collection')}</h2>
         </div>
         <div class="panel-body">
+          <div class="showcase">
+            <PieceImg piece={p.piece} color={p.color} size={132} plain />
+            <div>
+              <small>{t('inUse')}</small>
+              <b>{t(`piece_${p.piece}` as never)}</b>
+              <ColorPicker color={p.color} onChange={(color) => setProfile((x) => ({ ...x, color }))} />
+            </div>
+          </div>
           <p class="hint">{t('collectionHint')}</p>
           {section('piece', t('vehicles'))}
           {section('dice', t('diceLooks'))}

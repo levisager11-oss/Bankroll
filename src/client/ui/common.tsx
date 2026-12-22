@@ -158,12 +158,12 @@ export function Note(props: { amount: number; small?: boolean; stack?: boolean; 
 }
 
 /** Picture of a vehicle in its color (rendered from the 3D model). */
-export function PieceImg(props: { piece: PieceId; color: ColorId; size?: number; class?: string }) {
+export function PieceImg(props: { piece: PieceId; color: ColorId; size?: number; class?: string; plain?: boolean }) {
   useStore(thumbsVersion);
   const src = thumb(props.piece, props.color);
   const s = props.size ?? 40;
   return (
-    <span class={`piece-img ${props.class ?? ''}`} style={{ width: `${s}px`, height: `${s}px`, background: PLAYER_COLORS[props.color] }}>
+    <span class={`piece-img ${props.plain ? 'piece-img-plain' : ''} ${props.class ?? ''}`} style={{ width: `${s}px`, height: `${s}px`, background: `radial-gradient(circle at 50% 30%, color-mix(in srgb, ${PLAYER_COLORS[props.color]}, #fff 30%), ${PLAYER_COLORS[props.color]} 70%)` }}>
       {src ? <img src={src} alt={t(`piece_${props.piece}` as never)} width={s} height={s} draggable={false} /> : <span class="piece-fallback">{t(`piece_${props.piece}` as never).slice(0, 1)}</span>}
     </span>
   );

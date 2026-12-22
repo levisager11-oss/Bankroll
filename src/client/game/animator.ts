@@ -1,8 +1,9 @@
 // Turns engine events into animations, sounds, banners and log lines.
-import { boardOf, fieldDef } from '../../engine/rules';
+import { boardOf, fieldDef, ownsDistrict } from '../../engine/rules';
 import type { GameEvent, GameView } from '../../engine/types';
 import { play } from '../audio/sfx';
-import { reducedMotion, stage, stageReady, whenStage } from '../app';
+import { profile, reducedMotion, stage, stageReady, whenStage } from '../app';
+import { PLAYER_COLORS } from '../core/colors';
 import type { Animator, PlayInfo } from '../core/eventQueue';
 import { cardText, districtName, fieldTitle, money, t, lang } from '../i18n/index';
 import type { Session } from './session';
@@ -23,6 +24,7 @@ export class SceneAnimator implements Animator {
 
   cancel(): void {
     stage.scene?.tweens.finishAll();
+    stage.scene?.stopFx();
     this.s.card = null;
   }
 
@@ -42,11 +44,33 @@ export class SceneAnimator implements Animator {
     const ms = (x: number) => Math.round(x * f);
     const name = (id: string | null) => (id ? d.players.find((p) => p.id === id)?.name ?? '?' : t('theBank'));
     const wait = (x: number) => (sc ? sc.wait(ms(x)) : Promise.resolve());
+    // a short tick in the hand for what happens to the player at this device
+    const feel = (who: string | null, pattern: number | number[]) => {
+      if (who !== me || !f || profile.value.batterySaver) return;
+      try {
+        navigator.vibrate?.(pattern);
+      } catch {}
+    };
+    const colorOf = (id: string) => PLAYER_COLORS[d.players.find((p) => p.id === id)?.color ?? 'blue'];
+    /** Light over every district that these fields made complete. */
+    const complete = (fields: number[]) => {
+      const seen = new Set<string>();
+      for (const i of fields) {
+        const def = fieldDef(d, i);
+        const owner = d.fields[i]?.owner;
+        if (def.kind !== 'property' || !def.district || !owner || seen.has(def.district) || !ownsDistrict(d, def.district, owner)) continue;
+        seen.add(def.district);
+        sc?.glowFields(boardOf(d).districts.find((x) => x.id === def.district)?.fields ?? [i], colorOf(owner), Math.max(900, ms(1700)));
+        feel(owner, [20, 60, 30]);
+      }
+    };
+    if (e.t === 'bankrupt') await sc?.topple(e.playerId, ms(1100));
     if (sc && PRESYNC.has(e.t)) sc.sync(d);
     switch (e.t) {
       case 'turnStarted': {
         const p = d.players.find((x) => x.id === e.playerId);
         if (sc && p) {
+          sc.rig.idleSpin = false;
           if (e.playerId === me && sc.rig.mode === 'free') sc.rig.follow();
           sc.focusField(p.position);
         }
@@ -58,7 +82,8 @@ export class SceneAnimator implements Animator {
         const p = d.players.find((x) => x.id === e.playerId);
         play('dice');
         if (sc) sc.setDiceLook(this.s.diceOf(e.playerId));
-        if (sc && p) await sc.rollDice(e.dice, p.position, ms(900));
+        if (sc && p) await sc.rollDice(e.dice, p.position, ms(1000));
+        feel(e.playerId, e.doubles ? [18, 50, 18] : 14);
         this.s.showBanner(e.doubles ? t('ev_rollDoubles', { name: name(e.playerId), a: e.dice[0] }) : t('ev_roll', { name: name(e.playerId), a: e.dice[0], b: e.dice[1] }), 'info', 1600);
         await wait(220);
         break;
@@ -84,7 +109,8 @@ export class SceneAnimator implements Animator {
       case 'salary':
         play('cash');
         this.s.addCashFx(e.playerId, e.amount);
-        await wait(350);
+        sc?.coins('bank', e.playerId, e.amount, ms(1000));
+        await wait(450);
         break;
       case 'landed':
         sc?.focusField(e.field);
@@ -94,7 +120,10 @@ export class SceneAnimator implements Animator {
         play('buy');
         this.s.addCashFx(e.playerId, -e.price);
         this.s.showBanner(t('ev_bought', { name: name(e.playerId), field: fieldTitle(fieldDef(d, e.field)), amount: money(e.price) }), 'good');
-        await wait(500);
+        sc?.coins(e.playerId, 'bank', e.price, ms(1000));
+        feel(e.playerId, 16);
+        complete([e.field]);
+        await wait(600);
         break;
       case 'declined':
         await wait(150);
@@ -116,7 +145,9 @@ export class SceneAnimator implements Animator {
         play('gavel');
         this.s.addCashFx(e.playerId, -e.amount);
         this.s.showBanner(t('ev_auctionWon', { name: name(e.playerId), field: fieldTitle(fieldDef(d, e.field)), amount: money(e.amount) }), 'good');
-        await wait(700);
+        sc?.coins(e.playerId, 'bank', e.amount, ms(1000));
+        complete([e.field]);
+        await wait(750);
         break;
       case 'auctionUnsold':
         this.s.showBanner(t('ev_unsold', { field: fieldTitle(fieldDef(d, e.field)) }));
@@ -127,9 +158,12 @@ export class SceneAnimator implements Animator {
         this.s.addCashFx(e.from, -e.amount);
         this.s.addCashFx(e.to, e.amount);
         this.s.showBanner(t('ev_rent', { from: name(e.from), to: name(e.to), amount: money(e.amount) }), e.to === me ? 'good' : e.from === me ? 'bad' : 'info');
+        sc?.coins(e.from, e.to, e.amount, ms(1150));
+        feel(e.from, 28);
+        feel(e.to, 14);
         if (e.from === me) this.s.offerTip('rentPay', 'tip_rentPay');
         else if (e.to === me) this.s.offerTip('rentGet', 'tip_rentGet');
-        await wait(700);
+        await wait(850);
         break;
       case 'cardDrawn': {
         play('card');
@@ -144,31 +178,38 @@ export class SceneAnimator implements Animator {
       case 'cardCash':
         play(e.amount >= 0 ? 'cash' : 'pay');
         this.s.addCashFx(e.playerId, e.amount);
-        await wait(350);
+        if (e.amount >= 0) sc?.coins('bank', e.playerId, e.amount, ms(1000));
+        else sc?.coins(e.playerId, 'bank', e.amount, ms(1000));
+        await wait(400);
         break;
       case 'paidPlayer':
         play('pay');
         this.s.addCashFx(e.from, -e.amount);
         this.s.addCashFx(e.to, e.amount);
-        await wait(350);
+        sc?.coins(e.from, e.to, e.amount, ms(1000));
+        await wait(400);
         break;
       case 'feePaid':
         play('pay');
         this.s.addCashFx(e.playerId, -e.amount);
-        await wait(400);
+        sc?.coins(e.playerId, e.toPot ? 'pot' : 'bank', e.amount, ms(1000));
+        await wait(500);
         break;
       case 'jackpotWon':
         play('jackpot');
         this.s.addCashFx(e.playerId, e.amount);
         this.s.showBanner(t('ev_jackpot', { name: name(e.playerId), amount: money(e.amount) }), 'good', 2600);
-        if (sc) await sc.bouncePiece(e.playerId, ms(900));
+        sc?.burstJackpot(e.playerId, e.amount, ms(1200));
+        feel(e.playerId, [30, 60, 30, 60, 60]);
+        if (sc) await sc.bouncePiece(e.playerId, ms(1100));
         break;
       case 'built':
         play('build');
         this.s.addCashFx(e.playerId, -e.cost);
         if (sc) {
           if (e.playerId !== me) sc.focusField(e.field);
-          await sc.popBuilding(e.field, ms(380));
+          await sc.dropBuilding(e.field, ms(560));
+          feel(e.playerId, 20);
         }
         await wait(e.playerId === me ? 80 : 350);
         break;
@@ -220,7 +261,10 @@ export class SceneAnimator implements Animator {
       case 'tradeAccepted':
         play('trade');
         this.s.showBanner(t('ev_tradeAccepted', { from: name(e.offer.from), to: name(e.offer.to) }), 'good', 2400);
-        await wait(700);
+        sc?.coins(e.offer.from, e.offer.to, e.offer.give.cash, e.offer.give.cash ? ms(1000) : 0);
+        sc?.coins(e.offer.to, e.offer.from, e.offer.take.cash, e.offer.take.cash ? ms(1000) : 0);
+        complete([...e.offer.give.fields, ...e.offer.take.fields]);
+        await wait(800);
         break;
       case 'tradeDeclined':
         play('decline');
@@ -233,6 +277,7 @@ export class SceneAnimator implements Animator {
         break;
       case 'bankrupt':
         play('bankrupt');
+        feel(e.playerId, [60, 80, 120]);
         this.s.showBanner(t('ev_bankrupt', { name: name(e.playerId) }), 'bad', 2600);
         await wait(900);
         break;
@@ -243,6 +288,7 @@ export class SceneAnimator implements Animator {
       case 'season':
         play(e.season === 'summer' ? 'jackpot' : 'free');
         this.s.showBanner(t(e.season === 'summer' ? 'ev_season_summer' : 'ev_season_winter'), 'info', 2600);
+        if (e.season === 'winter') sc?.snowOn(null);
         await wait(d.round === 1 ? 200 : 900);
         break;
       case 'wheel':
@@ -255,7 +301,10 @@ export class SceneAnimator implements Animator {
       case 'snowstorm': {
         play('alert');
         const fields = boardOf(d).districts.find((x) => x.id === e.district)?.fields ?? [];
-        if (sc && fields.length) sc.focusField(fields[Math.floor(fields.length / 2)]);
+        if (sc && fields.length) {
+          sc.focusField(fields[Math.floor(fields.length / 2)]);
+          sc.snowOn(fields);
+        }
         this.s.showBanner(t('ev_snowstorm', { district: districtName(e.district), n: e.until }), 'info', 2800);
         await wait(1100);
         break;
@@ -265,6 +314,7 @@ export class SceneAnimator implements Animator {
         await wait(500);
         break;
       case 'market':
+        if (e.mood !== 'calm') sc?.glowFields(boardOf(d).districts.filter((x) => x.tag === 'startup').flatMap((x) => x.fields), e.mood === 'boom' ? '#3ce08a' : '#ff4a4a', Math.max(900, ms(1600)), 0.8);
         play(e.mood === 'boom' ? 'jackpot' : e.mood === 'bust' ? 'bankrupt' : 'click');
         this.s.showBanner(t(`ev_market_${e.mood}`, { n: e.until }), e.mood === 'boom' ? 'good' : e.mood === 'bust' ? 'bad' : 'info', 2600);
         await wait(e.mood === 'calm' ? 400 : 1000);
@@ -273,7 +323,9 @@ export class SceneAnimator implements Animator {
         const won = e.winner === me;
         play(won ? 'win' : me ? 'lose' : 'win');
         sc?.focusOverview(null);
-        await wait(700);
+        sc?.celebrate(e.winner, Object.values(PLAYER_COLORS));
+        feel(won ? me : null, [40, 60, 40, 60, 90]);
+        await wait(900);
         break;
       }
       default:

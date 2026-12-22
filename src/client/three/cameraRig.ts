@@ -38,6 +38,9 @@ export class CameraRig {
   onModeChange: (mode: 'follow' | 'free') => void = () => {};
   /** Slow turn on the title screen. */
   idleSpin = false;
+  /** A jolt of the camera (units); it dies away by itself. */
+  private jolt = 0;
+  private joltAt = 0;
   /** Lowest pitch the player can turn to (keeps props from hiding the board, and the room in view). */
   minPitch = 0.42;
 
@@ -152,8 +155,14 @@ export class CameraRig {
     this.goal.z = THREE.MathUtils.clamp(this.goal.z, -lim, lim);
   }
 
+  shake(amount: number): void {
+    this.jolt = Math.max(this.jolt, amount);
+  }
+
   /** Advance towards the goal. Returns true while still moving. */
   update(dt: number): boolean {
+    this.jolt = this.jolt > 0.002 ? this.jolt * Math.exp(-dt * 7) : 0;
+    this.joltAt += dt;
     if (this.idleSpin) this.goal.yaw += dt * 0.08;
     const k = 1 - Math.exp(-dt * 5.5);
     const c = this.cur;
@@ -167,7 +176,7 @@ export class CameraRig {
     this.place();
     const moving =
       Math.abs(g.x - c.x) > 0.002 || Math.abs(g.z - c.z) > 0.002 || Math.abs(dyaw) > 0.0005 || Math.abs(g.pitch - c.pitch) > 0.0005 || Math.abs(g.dist - c.dist) > 0.003;
-    return moving || this.idleSpin;
+    return moving || this.idleSpin || this.jolt > 0;
   }
 
   private place(): void {
@@ -175,6 +184,11 @@ export class CameraRig {
     const cp = Math.cos(c.pitch);
     this.camera.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, Math.sin(c.pitch) * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
     this.camera.lookAt(c.x, 0.1, c.z);
+    if (this.jolt > 0) {
+      const t = this.joltAt * 38;
+      this.camera.translateX(Math.sin(t) * this.jolt);
+      this.camera.translateY(Math.sin(t * 1.31 + 1) * this.jolt);
+    }
   }
 
   get distance(): number {

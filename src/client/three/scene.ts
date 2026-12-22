@@ -2,7 +2,6 @@
 // Renders only when something changes or moves; pauses when hidden; survives a lost context.
 // Built in small steps (BoardScene.create) so the menus can be used while it is being made.
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { getBoard } from '../../engine/boards';
 import type { BoardId, ColorId, DeckId, GameView, PieceId } from '../../engine/types';
 import { TEXTS } from '../../engine/texts/index';
@@ -10,13 +9,22 @@ import { PLAYER_COLORS } from '../core/colors';
 import type { Lang } from '../core/profile';
 import { t } from '../i18n/index';
 import { CameraRig } from './cameraRig';
-import { deckSpots, drawCenter, drawRing, FONT, printLayout, ringUV, type DeckSpot, type PrintLayout } from './boardPrint';
+import { BOARD_H, makeFrame, printMaterial } from './boardModel';
+import { deckSpots, drawCenter, drawRing, FONT, printFonts, printLayout, ringUV, type DeckSpot, type PrintLayout } from './boardPrint';
+import { disposeBuildings, dropBuildings, makeBuildings } from './buildings';
+import { Fx, type Spot } from './fx';
 import { GameNight, MIN_PITCH } from './gameNight';
-import { boardGeo, fieldAt, fieldPoint, travelYaw, type BoardGeo } from './layout';
+import { Kit, setCoarse } from './kit';
+import { boardGeo, fieldAt, fieldPoint, travelYaw, worldRadius, type BoardGeo } from './layout';
 import { canvasTexture, materials, PaintedTexture, releaseTexture, restoreTextures } from './materials';
+import { DIE_SIZE, deckFaceTexture, dieMaterial, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, ownerPlate } from './models';
+import { makePiece } from './pieces';
+import { Post } from './post';
+import { goboTexture, ROOM_LOOKS, RoomView } from './rooms';
+import { of, restoreStuff, setLean, setRich, stuff, world } from './stuff';
 import { woodSteps } from './woodArt';
-import { DIE_SIZE, deckFaceTexture, dieMaterial, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, makePiece, makeShop, makeTower } from './models';
-import { snowedIn } from '../../engine/rules';
+import { coinHeap, World, type WorldState } from './worlds';
+import { marketNow, seasonOf, snowedIn } from '../../engine/rules';
 import type { DiceLook, TableLook } from '../../host/protocol';
 
 /** Tints of the table's wood for each table look. */
@@ -24,7 +32,8 @@ const TABLE_TINT: Record<TableLook, number> = { oak: 0xd8c2a8, walnut: 0x8a6650,
 import { detectGfx, frameGap, lowMemory, pace, qualityState, STEPS, type Gfx, type Tier } from './quality';
 import { ease, Tweens } from './tween';
 
-const BOARD_H = 0.08;
+/** Seconds the little world keeps moving after the last thing that happened. */
+const ALIVE = 25;
 
 export type { Tier };
 
@@ -74,15 +83,32 @@ export class BoardScene {
   /** The lamp's shadow is drawn again only when something on the table moved or changed. */
   private shadowsDirty = true;
   private shadowVersion = -1;
-  private nightSize = 0;
+  private nightSize = '';
   private disposed = false;
   private tier: Tier;
   private gfx: Gfx;
   private sun!: THREE.SpotLight;
+  private sky!: THREE.HemisphereLight;
+  private fill!: THREE.DirectionalLight;
+  private gobo: { kind: string; tex: THREE.Texture | null } = { kind: 'none', tex: null };
+  private room!: RoomView;
+  /** The finish of the picture, on devices that draw it easily. */
+  private post: Post | null = null;
+  private vignette!: THREE.Object3D;
+  private fx = new Fx(BOARD_H);
+  private blur = 0;
+  /** The little town in the middle of the board, and how fast it is living right now (0 to 1). */
+  private world: World | null = null;
+  private pulse = 0;
+  private aliveUntil = 0;
+  private moving = false;
+  private heap: { n: number; mesh: THREE.Mesh } | null = null;
   private boardGroup = new THREE.Group();
   private print: Print | null = null;
   private night!: GameNight;
   private stepIndex = 0;
+  /** Lean shading (see setLean in stuff.ts). */
+  private lean = false;
   /** No judging of frame times before this (shader compiles, texture uploads). */
   private settleUntil = 0;
   private busyFrames = 0;
@@ -92,7 +118,7 @@ export class BoardScene {
   private jackpot = false;
   private pieces = new Map<string, PieceObj>();
   private ownerTiles = new Map<number, THREE.Mesh>();
-  private buildings = new Map<number, { n: number; group: THREE.Group }>();
+  private buildings = new Map<number, { n: number; color: string; group: THREE.Group }>();
   private stamps = new Map<number, THREE.Mesh>();
   private stampTex: THREE.Texture | null = null;
   private stampMat: THREE.MeshBasicMaterial | null = null;
@@ -101,7 +127,7 @@ export class BoardScene {
   private dice: THREE.Mesh[] = [];
   private diceLook: DiceLook = 'ivory';
   private snow = new Map<number, THREE.Mesh>();
-  private snowMat: THREE.MeshStandardMaterial | null = null;
+  private snowGeo: THREE.BufferGeometry | null = null;
   private decks = new Map<DeckId, { group: THREE.Group; spot: DeckSpot }>();
   private frameTimes: number[] = [];
   private spinUntil = 0;
@@ -123,15 +149,20 @@ export class BoardScene {
       await pause();
       step();
     }
+    // the print needs its typefaces
+    const fonts = await printFonts();
     await pause();
-    sc.makeEnvironment();
+    sc.room = new RoomView(sc.renderer);
+    sc.scene.add(sc.room.mesh);
+    sc.setRoom(init.board);
     await pause();
     sc.night = new GameNight(sc.gfx.propTex, sc.renderer.capabilities.getMaxAnisotropy(), sc.lang);
     sc.scene.add(sc.night.group);
     await pause();
     sc.geo = boardGeo(getBoard(init.board).size);
-    sc.night.build(sc.geo.S);
-    sc.nightSize = sc.geo.S;
+    sc.boardId = init.board;
+    sc.night.build(sc.geo.S, init.board);
+    sc.nightSize = `${init.board}${sc.geo.S}`;
     await pause();
     sc.setBoard(init.board, init.lang, init.jackpot);
     sc.applyQuality();
@@ -143,10 +174,13 @@ export class BoardScene {
     }
     await pause();
     try {
+      // for the picture they are drawn into: straight to the screen the programs are others
+      sc.renderer.setRenderTarget(sc.post?.target ?? null);
       await sc.renderer.compileAsync(sc.scene, sc.rig.camera);
     } catch {
       // compiled on the first frame instead
     }
+    sc.renderer.setRenderTarget(null);
     // Browsers that cannot compile shaders in the background wait for each one on first use:
     // wait for them one at a time here instead of all at once in the first frame.
     for (const prog of sc.renderer.info.programs ?? []) {
@@ -154,6 +188,8 @@ export class BoardScene {
       (prog as { getUniforms?: () => unknown }).getUniforms?.();
     }
     sc.ready = true;
+    // typefaces that came too late: print again with them
+    if (!fonts) void printFonts(60000).then((ok) => ok && (sc.redrawPrint(), sc.world?.relabel(), sc.invalidate()));
     sc.settleUntil = performance.now() + 4000;
     sc.invalidate();
     return sc;
@@ -176,6 +212,7 @@ export class BoardScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: !lowMemory(), powerPreference: 'high-performance', alpha: false });
     this.gfx = detectGfx(this.renderer);
     this.tier = this.gfx.tier;
+    setCoarse(this.tier === 'low' || !this.gfx.finish);
     this.renderer.setPixelRatio(this.gfx.prStart);
     this.settleUntil = performance.now() + 4000;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -194,6 +231,9 @@ export class BoardScene {
     host.appendChild(canvas);
     this.setupWorld();
     this.highlight = this.makeHighlight();
+    this.scene.add(this.fx.group);
+    this.fx.wake = () => this.invalidate(false);
+    this.fx.share = this.tier === 'low' ? 0.4 : 1;
     this.scene.add(this.boardGroup);
     this.rig.minPitch = MIN_PITCH;
     this.rig.onModeChange = () => this.invalidate(false);
@@ -207,14 +247,20 @@ export class BoardScene {
       this.lost = false;
       // the big prints gave their pixels back after upload: draw them again
       restoreTextures();
+      restoreStuff();
       this.redrawPrint();
+      this.world?.relabel();
+      this.room.retake();
+      this.scene.environment = this.room.env;
       this.shadowsDirty = true;
       this.settleUntil = performance.now() + 4000;
       this.invalidate();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.tweens.finishAll();
-      else this.invalidate();
+      if (document.hidden) {
+        this.tweens.finishAll();
+        this.fx.clear();
+      } else this.invalidate();
     });
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(host);
@@ -246,40 +292,66 @@ export class BoardScene {
     };
   }
 
-  /** The soft reflections of a room (rendered once on the GPU). */
-  private makeEnvironment(): void {
+  /** The room, its light and its reflections for a board. */
+  private setRoom(board: BoardId): void {
+    const L = ROOM_LOOKS[board];
     const s = this.scene;
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    s.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    s.environmentIntensity = 0.22;
-    pmrem.dispose();
+    this.room.set(board);
+    s.environment = this.room.env;
+    s.environmentIntensity = L.mirror;
+    this.renderer.toneMappingExposure = L.exposure;
+    world.uNight.value = L.night;
+    (s.fog as THREE.Fog).color.setHex(L.haze);
+    this.setSky(L);
+    this.fill.color.setHex(L.fill.color);
+    this.fill.intensity = L.fill.power;
+    this.fill.position.set(...L.fill.pos);
+    this.sun.color.setHex(L.key.color);
+    this.sun.intensity = L.key.power;
+    this.sun.position.set(...L.key.pos);
+    if (this.gobo.kind !== L.key.gobo) {
+      this.gobo.tex?.dispose();
+      this.gobo = { kind: L.key.gobo, tex: goboTexture(L.key.gobo) };
+    }
+    this.sun.map = this.renderer.shadowMap.enabled ? this.gobo.tex : null;
+  }
+
+  /** The light from all around; with lean shading the room's soft light and the weak second lamp are part of it. */
+  private setSky(L = ROOM_LOOKS[this.boardId]): void {
+    this.sky.color.setHex(L.sky);
+    this.sky.groundColor.setHex(L.ground);
+    this.sky.intensity = L.ambient;
+    this.fill.visible = !this.lean;
+    if (!this.lean) return;
+    const lamp = new THREE.Color(L.fill.color).multiplyScalar((L.fill.power * L.fill.pos[1]) / Math.hypot(...L.fill.pos));
+    const add = (c: THREE.Color, [r, g, b]: [number, number, number]) => c.multiplyScalar(L.ambient).add(new THREE.Color(r, g, b).multiplyScalar(Math.PI * L.mirror));
+    add(this.sky.color, L.lift.up).add(lamp);
+    add(this.sky.groundColor, L.lift.down);
+    this.sky.intensity = 1;
   }
 
   private setupWorld(): void {
     const s = this.scene;
-    // a dim room: the lamp over the table is the only real light
     s.background = new THREE.Color(0x0c0806);
     s.fog = new THREE.Fog(0x0c0806, 30, 80);
-    s.add(new THREE.HemisphereLight(0xffe3c4, 0x2a1a10, 0.42));
-    // the lamp: a warm pool over the board that falls off towards the table's edge
+    this.sky = new THREE.HemisphereLight(0xffe3c4, 0x2a1a10, 0.42);
+    s.add(this.sky);
+    // the main light: the sun through a window, or the lamp over the table (rooms.ts)
     const sun = new THREE.SpotLight(0xffe7c4, 3.3, 0, 0.8, 0.4, 0);
-    sun.position.set(-3, 17, 3.5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(this.gfx.shadow, this.gfx.shadow);
     sun.shadow.bias = -0.0002;
     sun.shadow.normalBias = 0.02;
-    sun.shadow.radius = 3;
-    sun.shadow.camera.near = 6;
-    sun.shadow.camera.far = 40;
+    sun.shadow.radius = 2.5;
     s.add(sun);
     s.add(sun.target);
     this.sun = sun;
-    // a little cool light from the window side
-    const fill = new THREE.DirectionalLight(0xb9ccff, 0.16);
-    fill.position.set(8, 6, -12);
-    s.add(fill);
+    // a second, weak one from the other side
+    this.fill = new THREE.DirectionalLight(0xb9ccff, 0.16);
+    s.add(this.fill);
     s.add(this.rig.camera);
-    this.rig.camera.add(this.makeVignette());
+    this.vignette = this.makeVignette();
+    this.rig.camera.add(this.vignette);
   }
 
   /** Darkens the corners of the picture a little (a quad drawn last, in screen space). */
@@ -301,18 +373,32 @@ export class BoardScene {
     return m;
   }
 
-  /** Aim the lamp so the whole board lies in its full light and the props in its falloff. */
+  /** Aim the light so the whole board lies in it, and the things on the table in its falloff. */
   private aimLamp(): void {
     const h = this.geo.S / 2;
     const L = this.sun;
-    const height = L.position.y;
-    const off = Math.hypot(L.position.x, L.position.z);
-    const inner = (h + off / Math.SQRT2) * Math.SQRT2 + 0.6;
-    const outer = inner + 4.5;
-    L.angle = Math.atan(outer / height);
-    L.penumbra = 1 - Math.atan(inner / height) / L.angle;
-    // shadows where they matter: the board and the props next to it
-    L.shadow.focus = Math.min(1, Math.atan((inner + 6) / height) / L.angle);
+    const look = ROOM_LOOKS[this.boardId].key;
+    const P = L.position;
+    const D = P.length();
+    // the widest angle under which a circle of radius r on the table is seen from the light
+    const cone = (r: number) => {
+      let a = 0;
+      for (let i = 0; i < 16; i++) {
+        const t = (i / 16) * Math.PI * 2;
+        const x = Math.cos(t) * r - P.x;
+        const z = Math.sin(t) * r - P.z;
+        a = Math.max(a, Math.acos(Math.min(1, -(x * P.x + z * P.z - P.y * P.y) / (Math.hypot(x, P.y, z) * D))));
+      }
+      return a;
+    };
+    const day = look.gobo !== 'none';
+    const inner = cone(h * Math.SQRT2 + (day ? 3 : 0.6));
+    L.angle = Math.min(1.35, cone(h * Math.SQRT2 + (day ? 12 : 6.5)));
+    L.penumbra = Math.max(0.05, 1 - inner / L.angle);
+    // shadows where they matter: the board and the things next to it
+    L.shadow.focus = Math.min(1, cone(h + 6.8) / L.angle);
+    L.shadow.camera.near = Math.max(1, D - h * 1.6 - 9);
+    L.shadow.camera.far = D + h * 1.6 + 10;
   }
 
   private makeHighlight(): THREE.Mesh {
@@ -341,18 +427,26 @@ export class BoardScene {
     this.boardId = id;
     this.lang = lang;
     this.jackpot = jackpot;
-    const sizeChanged = !this.print || this.geo.size !== getBoard(id).size;
     this.geo = boardGeo(getBoard(id).size);
     this.rig.boardSize = this.geo.S;
+    if (changed && this.print) {
+      // another room: the picture comes back once everything in it is there
+      this.renderer.domElement.classList.remove('shown');
+      this.shown = false;
+      dropBuildings();
+    }
+    this.setRoom(id);
     this.aimLamp();
-    if (sizeChanged && this.nightSize !== this.geo.S) {
-      this.night.build(this.geo.S);
-      this.nightSize = this.geo.S;
+    const night = `${id}${this.geo.S}`;
+    if (this.nightSize !== night) {
+      this.night.build(this.geo.S, id);
+      this.nightSize = night;
     }
     const print = this.print;
     if (changed) this.buildBoardMesh();
     // a new print (and new decks) were just drawn for this board and language
     if (this.print === print) this.redrawPrint();
+    setLean(this.scene, this.lean);
     this.invalidate();
   }
 
@@ -360,6 +454,7 @@ export class BoardScene {
     if (lang === this.lang) return;
     this.lang = lang;
     this.redrawPrint();
+    this.world?.relabel(this.words());
     this.night.setLang(lang);
     releaseTexture(this.stampTex);
     this.stampTex = null;
@@ -389,8 +484,8 @@ export class BoardScene {
       layout,
       ring,
       center,
-      ringMat: new THREE.MeshStandardMaterial({ map: ring.tex, roughness: 0.78 }),
-      centerMat: new THREE.MeshStandardMaterial({ map: center.tex, roughness: 0.78 }),
+      ringMat: printMaterial(ring.tex),
+      centerMat: printMaterial(center.tex),
     };
   }
 
@@ -460,15 +555,7 @@ export class BoardScene {
     const S = this.geo.S;
     if (!this.print || this.print.layout.S !== S) this.print = this.makePrint();
     const P = this.print;
-    const edge = materials().boardEdge;
-    const bottom = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.9 });
-    // the box's own top is not drawn: the printed top lies exactly there
-    const hidden = new THREE.MeshBasicMaterial({ visible: false });
-    const box = new THREE.Mesh(new THREE.BoxGeometry(S, BOARD_H, S), [edge, edge, hidden, bottom, edge, edge]);
-    box.position.y = BOARD_H / 2;
-    box.receiveShadow = true;
-    box.castShadow = true;
-    this.boardGroup.add(box);
+    this.boardGroup.add(makeFrame(this.boardId, S));
     const top = new THREE.Mesh(this.topGeometry(P.layout), [P.ringMat, P.centerMat]);
     top.receiveShadow = true;
     this.boardGroup.add(top);
@@ -481,15 +568,48 @@ export class BoardScene {
       this.boardGroup.add(g);
       this.decks.set(spot.deck, { group: g, spot });
     }
-    // dice rest near the center
+    // the little world in the middle
+    this.world?.dispose();
+    this.world = new World(this.boardId, worldRadius(S, this.geo.C), this.words(), this.tier === 'low' ? 200 : 380, this.tier === 'low');
+    this.world.group.position.y = BOARD_H;
+    this.boardGroup.add(this.world.group);
+    this.heap = null;
+    // the dice rest beside it
     this.dice = [makeDie(), makeDie()];
+    const rest = this.diceSpot(this.geo.n + 1);
     this.dice.forEach((d, i) => {
       d.material = dieMaterial(this.diceLook);
-      d.position.set(-0.3 + i * 0.6, BOARD_H + DIE_SIZE / 2, 0.9);
+      d.position.set(rest.x + (i ? 0.26 : -0.24), BOARD_H + DIE_SIZE / 2, rest.z + (i ? -0.12 : 0.1));
       d.quaternion.copy(dieQuaternion(i ? 3 : 5, 0.3 - i * 0.5));
       this.boardGroup.add(d);
     });
     this.settleUntil = performance.now() + 3000;
+  }
+
+  /** What is written round the little world. */
+  private words(): [string, string] {
+    return [t('boardLogo', undefined, this.lang), t(`board_${this.boardId}`, undefined, this.lang)];
+  }
+
+  /** Where the dice come to lie for somebody on `field`: between the fields and the little world, clear of the decks. */
+  private diceSpot(field: number): { x: number; z: number; inX: number; inZ: number } {
+    const f = this.geo.fields[field];
+    const edge = this.geo.S / 2 - this.geo.C;
+    const lane = edge - 0.46;
+    const inX = Math.abs(f.x) > edge ? -Math.sign(f.x) : 0;
+    const inZ = Math.abs(f.z) > edge ? -Math.sign(f.z) : 0;
+    let x = inX ? -inX * lane : f.x;
+    let z = inZ ? -inZ * lane : f.z;
+    // the decks lie in two corners: stay this far from them
+    for (const d of deckSpots(this.geo.S, this.geo.C)) {
+      const free = Math.abs(d.x) - (d.w + d.h) / 2 / Math.SQRT2 - 0.5;
+      const s = Math.sign(d.x);
+      if (x * s > free && z * s > free) {
+        if (inX && !inZ) z = s * free;
+        else x = s * free;
+      }
+    }
+    return { x, z, inX, inZ };
   }
 
   private redrawPrint(): void {
@@ -590,18 +710,52 @@ export class BoardScene {
     view.fields.forEach((fs, i) => {
       const owner = fs.owner ? view.players.find((p) => p.id === fs.owner) : undefined;
       this.setOwner(i, owner ? PLAYER_COLORS[owner.color] : null, fs.mortgaged);
-      this.setBuildings(i, fs.buildings);
+      this.setBuildings(i, fs.buildings, owner ? PLAYER_COLORS[owner.color] : '#d9443c');
       this.setStamp(i, !!fs.owner && fs.mortgaged);
       this.setSnow(i, snowedIn(view, i));
     });
+    this.setHeap(view.config.jackpot ? view.jackpot : 0);
+    this.setTown(view);
     this.invalidate();
+  }
+
+  /** Season, snowstorm and the market show in the little world. */
+  private setTown(view: GameView): void {
+    const storm = view.fields.some((_, i) => snowedIn(view, i));
+    const mood = marketNow(view);
+    const season: WorldState['season'] = getBoard(this.boardId).rule === 'seasons' ? seasonOf(view.round) : null;
+    this.world?.setState({ season, storm, mood: mood === 'boom' || mood === 'bust' ? mood : null });
+    world.uSnow.value = this.boardId === 'ski' ? (storm ? 1 : 0.85) : this.boardId === 'seaside' && season === 'winter' ? 0.7 : 0;
+  }
+
+  /** The jackpot lies as a heap of coins on its corner. */
+  private setHeap(amount: number): void {
+    const n = amount > 0 ? Math.min(60, Math.max(4, Math.round(amount / 25))) : 0;
+    if ((this.heap?.n ?? 0) === n) return;
+    if (this.heap) {
+      this.boardGroup.remove(this.heap.mesh);
+      this.heap.mesh.geometry.dispose();
+      this.heap = null;
+    }
+    if (!n) return;
+    const park = getBoard(this.boardId).fields.findIndex((f) => f.kind === 'park');
+    const f = this.geo.fields[park];
+    if (!f) return;
+    const mesh = coinHeap(n);
+    const q = 1 - 0.5 / Math.abs(f.x);
+    mesh.position.set(f.x * q, BOARD_H, f.z * q);
+    this.boardGroup.add(mesh);
+    this.heap = { n, mesh };
   }
 
   /** The dice of the player who rolls next. */
   setDiceLook(look: DiceLook): void {
     if (look === this.diceLook) return;
     this.diceLook = look;
-    for (const d of this.dice) d.material = dieMaterial(look);
+    for (const d of this.dice) {
+      d.material = dieMaterial(look);
+      setLean(d, this.lean);
+    }
     this.invalidate();
   }
 
@@ -625,30 +779,14 @@ export class BoardScene {
       return;
     }
     if (cur) return;
-    if (!this.snowMat) this.snowMat = new THREE.MeshStandardMaterial({ color: 0xeef6ff, roughness: 0.85, transparent: true, opacity: 0.9 });
     const f = this.geo.fields[field];
     // the colour band (inner quarter) stays visible; snow lies over the name and price
     const depth = f.d * 0.74;
-    const blanket = new THREE.Mesh(new THREE.BoxGeometry(f.w * 0.94, 0.014, depth), this.snowMat);
-    const p = fieldPoint(f, 0, f.d / 2 - depth / 2 - f.d * 0.02);
-    blanket.position.set(p.x, BOARD_H + 0.009, p.z);
+    const blanket = new THREE.Mesh((this.snowGeo ??= snowDrift(f.w * 0.96, depth)), stuff());
+    const p = fieldPoint(f, 0, f.d / 2 - depth / 2 - f.d * 0.01);
+    blanket.position.set(p.x, BOARD_H + 0.002, p.z);
     blanket.rotation.y = f.rot;
-    blanket.receiveShadow = true;
-    // drifts across the street
-    for (const [u, v, r] of [
-      [-0.28, 0.18, 0.12],
-      [0.06, 0.26, 0.15],
-      [0.3, 0.1, 0.1],
-      [-0.1, -0.12, 0.09],
-      [0.22, -0.2, 0.08],
-    ]) {
-      const drift = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 8), this.snowMat);
-      drift.scale.set(1.5, 0.55, 1.1);
-      drift.position.set(u * f.w, 0.012, v * depth);
-      drift.castShadow = true;
-      drift.receiveShadow = true;
-      blanket.add(drift);
-    }
+    blanket.receiveShadow = blanket.castShadow = true;
     this.boardGroup.add(blanket);
     this.snow.set(field, blanket);
   }
@@ -662,45 +800,34 @@ export class BoardScene {
       }
       return;
     }
-    const mat = mortgaged ? materials().paint('#7d746a') : materials().paint(color);
     if (!tile) {
       tile = makeOwnerTile(color);
       const f = this.geo.fields[field];
       const p = fieldPoint(f, 0, f.d / 2 - 0.075);
-      tile.position.set(p.x, BOARD_H + 0.0175, p.z);
+      tile.position.set(p.x, BOARD_H, p.z);
       tile.rotation.y = f.rot;
       this.boardGroup.add(tile);
       this.ownerTiles.set(field, tile);
     }
-    tile.material = mat;
+    tile.geometry = ownerPlate(mortgaged ? '#7d746a' : color);
   }
 
-  private setBuildings(field: number, n: number): void {
+  private setBuildings(field: number, n: number, color: string): void {
     const cur = this.buildings.get(field);
-    if ((cur?.n ?? 0) === n) return;
-    if (cur) this.boardGroup.remove(cur.group);
+    if ((cur?.n ?? 0) === n && (!n || cur?.color === color)) return;
+    if (cur) {
+      this.boardGroup.remove(cur.group);
+      disposeBuildings(cur.group);
+    }
     this.buildings.delete(field);
     if (n <= 0) return;
     const f = this.geo.fields[field];
-    const g = new THREE.Group();
-    if (n >= 5) {
-      const tw = makeTower();
-      const p = fieldPoint(f, 0, -f.d / 2 + 0.2);
-      tw.position.set(p.x, BOARD_H, p.z);
-      tw.rotation.y = f.rot;
-      g.add(tw);
-    } else {
-      for (let k = 0; k < n; k++) {
-        const s = makeShop();
-        const u = (k - (n - 1) / 2) * 0.22;
-        const p = fieldPoint(f, u, -f.d / 2 + 0.2);
-        s.position.set(p.x, BOARD_H, p.z);
-        s.rotation.y = f.rot;
-        g.add(s);
-      }
-    }
+    const g = makeBuildings(this.boardId, field, n, color);
+    const p = fieldPoint(f, 0, -f.d / 2 + 0.2);
+    g.position.set(p.x, BOARD_H, p.z);
+    g.rotation.y = f.rot;
     this.boardGroup.add(g);
-    this.buildings.set(field, { n, group: g });
+    this.buildings.set(field, { n, color, group: g });
   }
 
   private setStamp(field: number, on: boolean): void {
@@ -778,14 +905,21 @@ export class BoardScene {
     }
     // look a little towards the board center so dice and buildings stay in view
     const len = Math.hypot(x, z) || 1;
-    const inward = Math.min(len * 0.5, this.rig.portrait ? 0.9 : 0.7);
-    this.rig.lookAt(x - (x / len) * inward, z - (z / len) * inward, r, f.rot, 0.98, instant);
+    // (more in the corners, where most of the picture would be table)
+    const inward = Math.min(len * 0.5, (this.rig.portrait ? 0.9 : 0.8) + (f.corner && extra === null ? 0.9 : 0));
+    this.rig.lookAt(x - (x / len) * inward, z - (z / len) * inward, r, f.rot, 0.9, instant);
     this.invalidate(false);
   }
 
   focusOverview(yawField: number | null = null, instant = false): void {
     const f = yawField !== null ? this.geo.fields[yawField] : null;
     this.rig.lookAt(0, 0, this.geo.S * 0.56, f ? f.rot : 0, 1.05, instant);
+    this.invalidate(false);
+  }
+
+  /** The view behind the menus: lower, so the room can be seen. */
+  focusMenu(instant = false): void {
+    this.rig.lookAt(0, 0, this.geo.S * 0.58, 0, 0.62, instant);
     this.invalidate(false);
   }
 
@@ -831,6 +965,9 @@ export class BoardScene {
             obj.group.position.z = a.z + (b.z - a.z) * t;
             obj.group.position.y = BOARD_H + Math.sin(Math.PI * t) * hop;
             obj.group.rotation.y = yaw0 + dy * Math.min(1, t * 2.2);
+            // long in the air, flat when it lands
+            const q = hop ? Math.sin(Math.PI * t) * 0.09 - Math.max(0, 1 - t * 7) * 0.13 : 0;
+            obj.group.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5);
             for (const s of spinners) {
               if (s.userData.spin === 'y') s.rotation.y += 0.5;
               else s.rotation.z += 0.6;
@@ -846,8 +983,15 @@ export class BoardScene {
         const yaw0 = obj.group.rotation.y;
         let dy = travelYaw(this.geo, cur) - yaw0;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        await this.tween(Math.min(160, msPerField), (t) => (obj.group.rotation.y = yaw0 + dy * t));
+        const p = obj.group.position;
+        if (!this.reducedMotion && path.length > 1) this.fx.dust(p.x, p.z, 0.5);
+        await this.tween(Math.min(180, msPerField), (t) => {
+          obj.group.rotation.y = yaw0 + dy * t;
+          const q = this.reducedMotion ? 0 : Math.sin(Math.PI * t) * -0.12;
+          obj.group.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5);
+        });
       }
+      obj.group.scale.setScalar(1);
     } finally {
       obj.busy = false;
     }
@@ -878,43 +1022,49 @@ export class BoardScene {
   /** Throw both dice near a field; they tumble and land on the rolled numbers. */
   async rollDice(values: [number, number], nearField: number, ms: number): Promise<void> {
     if (this.dice.length < 2) return;
-    const f = this.geo.fields[nearField];
-    // landing spot: inside the board, in front of the field
-    const inwardX = -Math.sign(f.x) * (Math.abs(f.x) > this.geo.S / 2 - this.geo.C ? 1 : 0);
-    const inwardZ = -Math.sign(f.z) * (Math.abs(f.z) > this.geo.S / 2 - this.geo.C ? 1 : 0);
-    const cx = f.x + inwardX * (this.geo.C * 0.5 + 0.9);
-    const cz = f.z + inwardZ * (this.geo.C * 0.5 + 0.9);
-    const side = new THREE.Vector2(-inwardZ || 1, inwardX).normalize();
+    const { x: cx, z: cz, inX: inwardX, inZ: inwardZ } = this.diceSpot(nearField);
+    // side by side along the edge of the board
+    const side = inwardZ ? new THREE.Vector2(1, 0) : new THREE.Vector2(0, 1);
+    const between = (a: number, b: number) => a + Math.random() * (b - a);
+    const from = Math.random() > 0.5 ? 1 : -1;
     const anims = this.dice.map((d, i) => {
-      const yaw = Math.random() * Math.PI * 2;
+      const yaw = (Math.random() - 0.5) * 1.2 + (Math.PI / 2) * Math.floor(Math.random() * 4);
       const qEnd = dieQuaternion(values[i], yaw);
-      const end = new THREE.Vector3(cx + side.x * (i ? 0.26 : -0.26), BOARD_H + DIE_SIZE / 2, cz + side.y * (i ? 0.26 : -0.26));
-      const start = end.clone().add(new THREE.Vector3(inwardX * -0.6 + (Math.random() - 0.5) * 0.4, 1.1 + i * 0.15, inwardZ * -0.6 + (Math.random() - 0.5) * 0.4));
-      const axis = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).normalize();
-      const turns = 3 + Math.random() * 2;
-      const tmp = new THREE.Quaternion();
+      const end = new THREE.Vector3(cx + side.x * (i ? 0.25 : -0.25), BOARD_H + DIE_SIZE / 2, cz + side.y * (i ? 0.25 : -0.25));
       if (this.reducedMotion || ms <= 0) {
         d.position.copy(end);
         d.quaternion.copy(qEnd);
         return Promise.resolve();
       }
+      // thrown along the edge of the board, tumbling over themselves until they lie
+      const run = new THREE.Vector3(side.x * from * between(2.6, 3.2) - inwardX * 0.5, 0, side.y * from * between(2.6, 3.2) - inwardZ * 0.5);
+      const far = run.length();
+      const axis = new THREE.Vector3(-run.z, 0, run.x).normalize();
+      const wobble = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      const tmp = new THREE.Quaternion();
+      const tmp2 = new THREE.Quaternion();
+      const high = 1.25 + i * 0.2;
       return this.tween(
-        ms * (0.9 + i * 0.1),
+        ms * (0.88 + i * 0.12),
         (t) => {
-          // two bounces that get smaller, spin slowing down onto the final face
-          const p = start.clone().lerp(end, ease.out(t));
-          const b = t < 0.55 ? Math.sin((t / 0.55) * Math.PI) * 0.7 * (1 - t) : t < 0.85 ? Math.sin(((t - 0.55) / 0.3) * Math.PI) * 0.18 : Math.sin(((t - 0.85) / 0.15) * Math.PI) * 0.04;
-          p.y = end.y + Math.max(0, (1 - t) * (start.y - end.y) * (1 - ease.out(t))) + Math.abs(b);
-          d.position.copy(p);
-          const ang = (1 - ease.out(t)) * turns * Math.PI * 2;
-          tmp.setFromAxisAngle(axis, ang);
-          d.quaternion.copy(tmp.multiply(qEnd));
+          const left = (1 - t) ** 2.2;
+          d.position.copy(end).addScaledVector(run, left);
+          // falls out of the hand, then three bounces that get smaller
+          const y = t < 0.32 ? high * (1 - (t / 0.32) ** 2) : t < 0.62 ? Math.sin(((t - 0.32) / 0.3) * Math.PI) * 0.42 : t < 0.82 ? Math.sin(((t - 0.62) / 0.2) * Math.PI) * 0.14 : t < 0.94 ? Math.sin(((t - 0.82) / 0.12) * Math.PI) * 0.035 : 0;
+          d.position.y = end.y + y;
+          tmp.setFromAxisAngle(axis, (left * far) / (DIE_SIZE * 0.46));
+          tmp2.setFromAxisAngle(wobble, left * 4);
+          d.quaternion.copy(tmp.multiply(tmp2).multiply(qEnd));
         },
         ease.linear,
       );
     });
     await Promise.all(anims);
     // the dice lie still now (or jumped there at once): their shadows too
+    if (values[0] === values[1] && !this.reducedMotion && ms > 0) {
+      this.fx.ring(cx, cz, 1.1, 0xffc94a, 900);
+      this.fx.sparks(cx, BOARD_H + 0.3, cz, 22, 0xffd36a, 0.8);
+    }
     this.invalidate();
   }
 
@@ -924,29 +1074,142 @@ export class BoardScene {
     if (!d || ms <= 0 || this.reducedMotion) return;
     const top = d.group.userData.top as THREE.MeshStandardMaterial;
     const card = makeCard(d.spot.w, d.spot.h, top.map!);
-    card.position.set(d.spot.x, BOARD_H + 0.15, d.spot.z);
+    setLean(card, this.lean);
+    card.position.set(d.spot.x, BOARD_H + 0.24, d.spot.z);
     card.rotation.y = d.spot.rot;
     this.boardGroup.add(card);
-    await this.tween(ms, (t) => {
-      card.position.y = BOARD_H + 0.15 + Math.sin(Math.PI * Math.min(1, t * 1.2)) * 0.8 + t * 0.2;
-      card.rotation.x = Math.PI * ease.inOut(Math.min(1, t * 1.3));
-    });
-    await this.tween(ms * 0.4, (t) => {
-      (card.material as THREE.Material[]).forEach((m) => {
+    // up from the deck, over, and on to the player: there the printed card opens
+    const p0 = card.position.clone();
+    const q0 = card.quaternion.clone();
+    const cam = this.rig.camera;
+    const p1 = new THREE.Vector3(0, 0, -2.2).applyQuaternion(cam.quaternion).add(cam.position);
+    const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+    const q1 = cam.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
+    const lifted = p0.clone().add(new THREE.Vector3(0, 0.9, 0));
+    const over = q0.clone().multiply(flat);
+    await this.tween(ms * 1.25, (t) => {
+      const a = ease.inOut(Math.min(1, t / 0.55));
+      const b = ease.in(Math.max(0, (t - 0.4) / 0.6));
+      card.position.lerpVectors(p0, lifted, a).lerp(p1, b);
+      card.quaternion.slerpQuaternions(q0, over, a).slerp(q1, b);
+      card.scale.setScalar(1 - 0.35 * b);
+      if (b > 0.75) (card.material as THREE.Material[]).forEach((m) => {
         m.transparent = true;
-        m.opacity = 1 - t;
+        m.opacity = (1 - b) * 4;
       });
-    });
+    }, ease.linear);
     this.boardGroup.remove(card);
     // its shadow goes with it
     this.invalidate();
   }
 
-  /** A little pop when a building appears. */
-  async popBuilding(field: number, ms: number): Promise<void> {
+  /** What was built last drops onto the board and throws up dust. */
+  async dropBuilding(field: number, ms: number): Promise<void> {
     const b = this.buildings.get(field);
     if (!b || ms <= 0) return;
-    await this.tween(ms, (t) => b.group.scale.setScalar(0.3 + 0.7 * t), ease.backOut);
+    const m = b.group.userData.last as THREE.Object3D;
+    const tower = b.n >= 5;
+    if (this.reducedMotion) return;
+    const high = tower ? 2.2 : 1.3;
+    await this.tween(ms * 0.62, (t) => {
+      m.position.y = high * (1 - t);
+      m.rotation.y = (1 - t) * 0.7;
+      m.scale.set(1 - 0.08 * t, 1 + 0.14 * t, 1 - 0.08 * t);
+    }, ease.in);
+    const at = m.getWorldPosition(new THREE.Vector3());
+    this.fx.dust(at.x, at.z, tower ? 1.25 : 0.75);
+    this.rig.shake(tower ? 0.06 : 0.022);
+    if (tower) this.fx.sparks(at.x, BOARD_H + 0.6, at.z, 26, 0xffd36a, 1);
+    // squashed by the landing, then straight again
+    await this.tween(ms * 0.75, (t) => {
+      const k = Math.exp(-t * 4.2) * Math.cos(t * 13) * (1 - t);
+      m.scale.set(1 + 0.2 * k, 1 - 0.3 * k, 1 + 0.2 * k);
+    }, ease.linear);
+    m.scale.setScalar(1);
+    m.position.y = 0;
+    m.rotation.y = 0;
+    this.invalidate();
+  }
+
+  // ---------- the big moments (fx.ts) ----------
+
+  stopFx(): void {
+    this.fx.clear();
+  }
+
+  private spot(field: number): Spot {
+    const f = this.geo.fields[field];
+    return { x: f.x, z: f.z, w: f.w, d: f.d, rot: f.corner ? 0 : f.rot };
+  }
+
+  private place(who: string | 'bank' | 'pot'): [number, number, number] | null {
+    if (who === 'bank') return [this.geo.S / 2 + 3.6, 0.9, 0.4];
+    if (who === 'pot') {
+      const f = this.geo.fields[getBoard(this.boardId).fields.findIndex((x) => x.kind === 'park')];
+      return f ? [f.x * 0.95, BOARD_H, f.z * 0.95] : null;
+    }
+    const p = this.pieces.get(who)?.group;
+    return p?.visible ? [p.position.x, BOARD_H, p.position.z] : null;
+  }
+
+  /** Coins fly from one player to another, to or from the bank, or into the jackpot. */
+  coins(from: string | 'bank' | 'pot', to: string | 'bank' | 'pot', amount: number, ms: number): void {
+    const a = this.place(from);
+    const b = this.place(to);
+    if (!a || !b || this.reducedMotion || ms <= 0) return;
+    this.fx.pay(a, b, Math.min(18, 4 + Math.sqrt(Math.abs(amount)) * 0.55), ms);
+  }
+
+  /** Light rises from fields (a complete district, the market). */
+  glowFields(fields: number[], color: string, ms: number, power = 1): void {
+    if (ms > 0) this.fx.glow(fields.map((f) => this.spot(f)), color, ms, power);
+  }
+
+  /** Snow falls on fields, or on the whole board. */
+  snowOn(fields: number[] | null): void {
+    if (!this.reducedMotion) this.fx.snow((fields ?? this.geo.fields.map((_, i) => i)).map((f) => this.spot(f)), 1.6);
+  }
+
+  puff(field: number, size: number, color: number): void {
+    const s = this.spot(field);
+    if (!this.reducedMotion) this.fx.dust(s.x, s.z, size, color);
+  }
+
+  /** The jackpot bursts out of its corner. */
+  burstJackpot(pid: string, amount: number, ms: number): void {
+    const p = this.place('pot');
+    if (!p || ms <= 0 || this.reducedMotion) return;
+    this.coins('pot', pid, amount * 2 + 400, ms * 1.4);
+    this.fx.sparks(p[0], BOARD_H + 0.1, p[2], 60, 0xffcf5a, 1.25);
+    this.fx.ring(p[0], p[2], 2.2, 0xffc94a, 1100);
+    this.rig.shake(0.03);
+  }
+
+  /** Bankrupt: the piece topples over. */
+  async topple(pid: string, ms: number): Promise<void> {
+    const obj = this.pieces.get(pid);
+    if (!obj || !obj.group.visible || ms <= 0 || this.reducedMotion) return;
+    obj.busy = true;
+    const inner = obj.group.userData.inner as THREE.Object3D;
+    const z0 = inner.rotation.z;
+    await this.tween(ms * 0.7, (t) => {
+      const k = t < 0.62 ? (t / 0.62) ** 2.4 : 1 - 0.1 * Math.sin(((t - 0.62) / 0.38) * Math.PI);
+      inner.rotation.z = z0 + k * (Math.PI / 2);
+      obj.group.position.y = BOARD_H + Math.sin(Math.min(1, k) * (Math.PI / 2)) * 0.12;
+    }, ease.linear);
+    const p = obj.group.position;
+    this.fx.dust(p.x, p.z, 0.7, 0xb8aea0);
+    await this.tween(ms * 0.45, (t) => obj.group.scale.setScalar(Math.max(0.001, 1 - t)), ease.in);
+    inner.rotation.z = z0;
+    obj.busy = false;
+  }
+
+  /** The game is won: confetti over the board while the camera goes round it. */
+  celebrate(pid: string | null, colors: string[]): void {
+    if (this.reducedMotion) return;
+    this.fx.confetti(this.geo.S, colors);
+    this.rig.idleSpin = true;
+    if (pid) void this.bouncePiece(pid, 1600);
   }
 
   /** Make a piece jump on the spot (bankrupt, jackpot…). */
@@ -994,6 +1257,7 @@ export class BoardScene {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.rig.resize(w, h);
+    this.fx.resize((this.renderer.getDrawingBufferSize(new THREE.Vector2()).y / 2) * this.rig.camera.projectionMatrix.elements[5]);
     this.invalidate(false);
   }
 
@@ -1003,6 +1267,7 @@ export class BoardScene {
    */
   invalidate(changed = true): void {
     if (changed) this.shadowsDirty = true;
+    this.aliveUntil = performance.now() + ALIVE * 1000;
     if (this.raf || this.disposed || !this.ready) return;
     this.raf = requestAnimationFrame(this.loop);
   }
@@ -1026,10 +1291,17 @@ export class BoardScene {
     return frameGap({ menu: this.rig.idleSpin, saver: this.saver, touch: !!this.touch?.matches });
   }
 
+  /** The little world moves: never with the battery saver, on weak devices or for those who want no motion. */
+  private get alive(): boolean {
+    return !this.saver && !this.reducedMotion && this.gfx.tier !== 'low' && this.stepIndex < 5;
+  }
+
   private loop = (now: number): void => {
     this.raf = 0;
     if (this.lost || document.hidden || !this.ready) return;
-    const gap = this.frameGap();
+    // 30 frames a second are enough for it while nothing else moves
+    const calm = !this.tweens.active && !this.fx.active && now >= this.spinUntil && !this.moving;
+    const gap = Math.max(this.frameGap(), calm ? 1000 / 30 : 0);
     const p = pace(now, this.lastDraw, this.due, gap);
     this.due = p.due;
     if (!p.draw) {
@@ -1042,7 +1314,16 @@ export class BoardScene {
     this.lastDraw = now;
     const spinning = now < this.spinUntil;
     this.tweens.tick(now);
-    const moving = this.rig.update(dt);
+    this.fx.update(now);
+    const moving = (this.moving = this.rig.update(dt));
+    // the little world wakes up and falls asleep gently
+    const awake = this.alive && now < this.aliveUntil ? 1 : 0;
+    this.pulse += (awake - this.pulse) * (1 - Math.exp(-dt * (awake ? 3 : 1.2)));
+    if (this.pulse < 0.01) this.pulse = 0;
+    if (this.pulse > 0) {
+      world.uTime.value += dt * this.pulse;
+      this.world?.update(world.uTime.value);
+    }
     if (spinning) {
       for (const p of this.pieces.values()) {
         if (p.piece !== 'helicopter') continue;
@@ -1058,23 +1339,34 @@ export class BoardScene {
       this.shadowsDirty = false;
       this.shadowVersion = this.tweens.version;
     }
-    // the board never fogs; the table's far edge a little, the room fades to black
+    // the board never fogs; the table's far edge a little, into the haze of the room
     const fog = this.scene.fog as THREE.Fog;
-    fog.near = this.rig.distance + this.geo.S * 0.8;
-    fog.far = fog.near + 34 + this.geo.S;
-    this.renderer.render(this.scene, this.rig.camera);
+    fog.near = this.rig.distance + this.geo.S * 0.9;
+    fog.far = fog.near + 60 + this.geo.S;
+    this.draw(dt);
     if (!this.shown) {
       this.shown = true;
       this.renderer.domElement.classList.add('shown');
     }
-    const busy = this.tweens.active || moving || now < this.spinUntil;
+    const busy = this.tweens.active || this.fx.active || moving || now < this.spinUntil;
     if (busy && prev && now - prev < 200) this.watchFrame(now - prev, now, gap);
-    if (busy) this.raf = requestAnimationFrame(this.loop);
+    if (busy || this.pulse > 0 || awake) this.raf = requestAnimationFrame(this.loop);
     else {
       this.lastDraw = 0;
       this.busyFrames = 0;
     }
   };
+
+  private draw(dt: number): void {
+    if (!this.post) {
+      this.renderer.render(this.scene, this.rig.camera);
+      return;
+    }
+    // whoever moves the camera wants to look round: everything is sharp then
+    this.blur += ((this.rig.mode === 'follow' ? 1 : 0) - this.blur) * (1 - Math.exp(-dt * 5));
+    const L = ROOM_LOOKS[this.boardId];
+    this.post.render(this.scene, this.rig.camera, { focus: this.rig.distance, blur: this.blur, bloom: 0.09 + 0.09 * L.night, time: performance.now() / 1000, shade: L.shade, light: L.light, corners: 0.3 + 0.16 * L.night });
+  }
 
   /**
    * Step quality down if frames stay slow while something moves. Never during the first seconds
@@ -1110,9 +1402,21 @@ export class BoardScene {
       sh.map?.dispose();
       sh.map = null;
     }
+    if ((this.post ? (this.post.full ? 2 : 1) : 0) !== q.finish) {
+      this.post?.dispose();
+      this.post = q.finish ? new Post(this.renderer, q.finish === 2) : null;
+      this.vignette.visible = !this.post;
+    }
     this.night.setShadows(q.propShadows);
+    if (this.lean !== (q.finish === 0)) {
+      this.lean = q.finish === 0;
+      setLean(this.scene, this.lean);
+      this.setSky();
+    }
+    setRich(this.gfx.tier !== 'low' && q.shadows);
     if (this.renderer.shadowMap.enabled !== q.shadows) {
       this.renderer.shadowMap.enabled = q.shadows;
+      this.sun.map = q.shadows ? this.gobo.tex : null;
       this.scene.traverse((o) => {
         const m = (o as THREE.Mesh).material;
         for (const x of Array.isArray(m) ? m : m ? [m] : []) x.needsUpdate = true;
@@ -1129,6 +1433,23 @@ export class BoardScene {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.post?.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Snow lying on a street: a soft blanket with drifts, thin at its edges. */
+function snowDrift(w: number, d: number): THREE.BufferGeometry {
+  const k = new Kit();
+  const bumps = [[-0.28, 0.18, 0.13], [0.06, 0.28, 0.12], [0.3, 0.05, 0.1], [-0.12, -0.2, 0.09], [0.22, -0.3, 0.07], [-0.36, -0.36, 0.06]];
+  k.land(0.5, 26, (x, z) => {
+    const edge = Math.min(1, (0.5 - Math.abs(x)) * 9) * Math.min(1, (0.5 - Math.abs(z)) * 9);
+    let y = 0.035 + 0.012 * Math.sin(x * 11 + z * 7);
+    for (const [u, v, q] of bumps) y += q * Math.exp(-((x - u) ** 2 + (z - v) ** 2) * 60);
+    return Math.max(0, y * Math.max(0, edge));
+  }, of('snow', 0xeaf2fb), { square: true });
+  const g = k.build();
+  g.scale(w, 1, d);
+  g.computeVertexNormals();
+  return g;
 }
