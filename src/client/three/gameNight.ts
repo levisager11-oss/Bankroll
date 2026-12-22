@@ -236,7 +236,7 @@ export class GameNight {
     const notes: Note[] = [];
     const bands: THREE.Matrix4[] = [];
     const rects: Rect[] = [];
-    const hx = (this.hx = h + 11);
+    const hx = (this.hx = h + 11.4);
     const hz = (this.hz = h + 9);
     const R = dice(77);
     const foot = (name: string, x: number, z: number, hw: number, hd: number, yaw: number) => rects.push({ name, x, z, hw, hd, yaw });
@@ -348,7 +348,7 @@ export class GameNight {
     });
 
     // --- the lid of the game, cover up, in the corner beyond the bank ---
-    const lid = { x: h + 6.1, z: -h - 4.8, yaw: 0.3 };
+    const lid = { x: h + 6.0, z: -h - 4.8, yaw: 0.3 };
     foot('lid', lid.x, lid.z, 4.3, 2.7, lid.yaw);
     at([lid.x, ON, lid.z], lid.yaw, () => {
       K.box([8.6, 0.9, 5.4], [0, 0.45, 0], of('paper', 0x1f5a3e), { edge: 0.05 });
@@ -440,7 +440,7 @@ export class GameNight {
     prop('corner', -h - 3.7, -h - 3.6, 3.0, 1.6, 0.7);
     prop('front', -h - 6.0, h + 4.6, 2.9, 2.2, 0.6);
     prop('tall', -h - 8.4, -h - 6.0, 1.7, 1.7, 0.3);
-    prop('right', h + 7.2, h + 5.4, 3.3, 1.9, -0.5);
+    prop('right', h + 6.9, h + 5.5, 3.3, 1.9, -0.5);
 
     // --- instanced: the notes and their paper bands ---
     const noteMesh = new THREE.InstancedMesh(noteGeometry(), M.bills, notes.length);

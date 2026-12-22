@@ -335,8 +335,7 @@ const city: Build = (R) => {
   const road = of('asphalt', 0x45474d);
   const base = G + 0.03;
   const ring = R * 0.885;
-  const y: Ground = () => base;
-  k.land(R, 24, () => base - 0.012, of('stone', 0xb8b0a2));
+  k.land(R, 24, () => base - 0.012, of('stone', 0x8f8a82));
   k.ring(ring, 0.15, [0, base - 0.012, 0], road, { seg: 90, tube: 4, scale: [1, 0.08, 1] });
   // the river with two bridges cuts off one side
   const riverZ = (x: number) => 1.55 + 0.22 * Math.sin(x * 1.2);
@@ -391,7 +390,7 @@ const city: Build = (R) => {
         }
         continue;
       }
-      k.box([st - sw + 0.02, 0.012, st - sw + 0.02], [cx, base + 0.008, cz], of('stone', 0xcfc6b6), { edge: 0.003 });
+      k.box([st - sw + 0.02, 0.012, st - sw + 0.02], [cx, base + 0.008, cz], of('stone', 0xa49d92), { edge: 0.003 });
       // the taller the nearer the middle
       const tall = 0.24 + 1.45 * Math.exp(-((r / 1.05) ** 2)) + 0.3 * Math.exp(-((r / 2) ** 2));
       const core = r < 0.4;
@@ -411,7 +410,7 @@ const city: Build = (R) => {
         const v = modern ? 0.045 : 0.056;
         k.box([w, h, d], [px, base + h / 2 + 0.01, pz], s, { loc: wall(u, v, seed, -h / 2), edge: 0 });
         const top = base + h + 0.01;
-        k.box([w + 0.012, 0.012, d + 0.012], [px, top, pz], modern ? STEEL : of('stone', 0xd8cdb8), { edge: 0 });
+        k.box([w + 0.012, 0.012, d + 0.012], [px, top, pz], modern ? of('metal', 0x7c8794, { r: 0.5, m: 0.4 }) : of('stone', [0x8a8278, 0x6d6862, 0x7d5a4a, 0x9a9184][Math.floor(D() * 4)]), { edge: 0 });
         if (h > 0.55 && D() < 0.75) {
           const h2 = h * (0.2 + D() * 0.3);
           k.box([w * 0.68, h2, d * 0.68], [px, top + h2 / 2, pz], s, { loc: wall(u, v, seed + 0.3, -h2 / 2), edge: 0 });
@@ -476,7 +475,7 @@ const city: Build = (R) => {
   blimp.box([0.4, 0.07, 0.262], [0, 0.0, 0], of('neon', 0xffc24a, { g: 0.6 }), { edge: 0.02 });
   blimp.box([0.12, 0.034, 0.05], [0.02, -0.135, 0], DARK);
   for (let i = 0; i < 4; i++) blimp.in([-0.25, 0, 0], [(i * PI) / 2, 0, 0], () => blimp.box([0.1, 0.09, 0.008], [0, 0.07, 0], of('enamel', 0xd9443c)));
-  const beamMat = glowMaterial('void main() { float a = (1.0 - vUv.y) * 0.0 + pow(1.0 - abs(vUv.x * 2.0 - 1.0), 0.0) * pow(1.0 - vUv.y, 1.0); gl_FragColor = vec4(vec3(0.75, 0.85, 1.0) * 0.085 * uNight * (vUv.y < 0.0 ? 0.0 : (1.0 - vUv.y)), 1.0) + a * 0.0; }');
+  const beamMat = glowMaterial('void main() { gl_FragColor = vec4(vec3(0.75, 0.85, 1.0) * 0.085 * uNight * (1.0 - vUv.y), 1.0); }');
   const beam = new THREE.Group();
   for (const s of [-1, 1]) {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.02, 2.2, 20, 1, true).translate(0, 1.1, 0), beamMat);
@@ -484,7 +483,6 @@ const city: Build = (R) => {
     b.renderOrder = 5;
     beam.add(b);
   }
-  void y;
   return {
     still: k,
     snowy: false,
@@ -702,7 +700,7 @@ const mountain: Build = (R, low) => {
   k.land(R, low ? 60 : 96, y, of('rock', 0x77726e), {
     loc: (p) => [p.x * 0.7, p.y * 0.7, p.z * 0.7],
     paint: (p, n, c) => {
-      blend(c, 0x5d5a5c, 0xeef4fc, smooth(0.5, 0.64, n.y + 0.05 * Math.sin(p.x * 23) * Math.sin(p.z * 19)));
+      blend(c, 0x6d6a70, 0xeef4fc, smooth(0.36, 0.5, n.y + 0.06 * Math.sin(p.x * 23) * Math.sin(p.z * 19) + 0.07 * Math.sin(p.x * 9 + p.y * 14)));
     },
   });
   // the frozen pond, the village, the valley station
@@ -1158,7 +1156,7 @@ export class World {
       sh.uniforms.uMirror = uniforms.uMirror;
       sh.fragmentShader = sh.fragmentShader
         .replace('void main() {', 'uniform float uMirror;\nvoid main() {')
-        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = smoothstep(0.25, 0.5, diffuseColor.r);')
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nfloat gilt = smoothstep(0.25, 0.5, diffuseColor.r);\nmetalnessFactor = gilt * 0.45; roughnessFactor = mix(roughnessFactor, 0.4, gilt);')
         .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\nradiance *= mix(1.0, uMirror, metalnessFactor);\n#endif');
     };
     this.bandMat.customProgramCacheKey = () => 'lettering';

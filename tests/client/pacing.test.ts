@@ -59,23 +59,31 @@ describe('frame pacing', () => {
 });
 
 describe('quality levels', () => {
-  const phone = { shadow: 2048, prStart: 2.5, prFloor: 2 };
-  it('steps down shadows first and the resolution last', () => {
-    expect(qualityState(phone, 0, false)).toEqual({ shadowMap: 2048, propShadows: true, shadows: true, pixelRatio: 2.5 });
-    expect(qualityState(phone, 1, false)).toMatchObject({ shadowMap: 1024, shadows: true, pixelRatio: 2.5 });
-    expect(qualityState(phone, 3, false)).toMatchObject({ propShadows: false, shadows: false, pixelRatio: 2.5 });
-    expect(qualityState(phone, STEPS.length, false)).toMatchObject({ shadows: false, pixelRatio: 2 });
+  const phone = { shadow: 2048, prStart: 2.5, prFloor: 2, finish: 2 as const };
+  it('steps down the finish of the picture first, then shadows, and the resolution last', () => {
+    expect(qualityState(phone, 0, false)).toEqual({ shadowMap: 2048, propShadows: true, shadows: true, pixelRatio: 2.5, finish: 2 });
+    expect(qualityState(phone, 1, false)).toMatchObject({ shadowMap: 2048, shadows: true, finish: 1 });
+    expect(qualityState(phone, 2, false)).toMatchObject({ shadowMap: 2048, shadows: true, finish: 0 });
+    expect(qualityState(phone, 3, false)).toMatchObject({ shadowMap: 1024, shadows: true, pixelRatio: 2.5 });
+    expect(qualityState(phone, 5, false)).toMatchObject({ propShadows: false, shadows: false, pixelRatio: 2.5 });
+    expect(qualityState(phone, STEPS.length, false)).toMatchObject({ shadows: false, pixelRatio: 2, finish: 0 });
+  });
+
+  it('never draws a finish the device was not judged able to', () => {
+    expect(qualityState({ ...phone, finish: 0 }, 0, false).finish).toBe(0);
+    expect(qualityState({ ...phone, finish: 1 }, 0, false).finish).toBe(1);
+    expect(qualityState({ ...phone, finish: 1 }, 1, false).finish).toBe(1);
   });
 
   it('battery saver is the lowest level with a pixel ratio of at most 1.5, and off again goes back', () => {
     for (const steps of [0, 2, STEPS.length]) {
-      expect(qualityState(phone, steps, true)).toEqual({ shadowMap: 1024, propShadows: false, shadows: false, pixelRatio: SAVER_PIXEL_RATIO });
+      expect(qualityState(phone, steps, true)).toEqual({ shadowMap: 1024, propShadows: false, shadows: false, pixelRatio: SAVER_PIXEL_RATIO, finish: 0 });
     }
     // turned off: back to the level the automatic steps had reached on this device
-    expect(qualityState(phone, 0, false)).toEqual({ shadowMap: 2048, propShadows: true, shadows: true, pixelRatio: 2.5 });
-    expect(qualityState(phone, 2, false)).toEqual({ shadowMap: 1024, propShadows: false, shadows: true, pixelRatio: 2.5 });
+    expect(qualityState(phone, 0, false)).toEqual({ shadowMap: 2048, propShadows: true, shadows: true, pixelRatio: 2.5, finish: 2 });
+    expect(qualityState(phone, 4, false)).toEqual({ shadowMap: 1024, propShadows: false, shadows: true, pixelRatio: 2.5, finish: 0 });
     // a screen of pixel ratio 1 stays at 1
-    expect(qualityState({ shadow: 2048, prStart: 1, prFloor: 1 }, 0, true).pixelRatio).toBe(1);
+    expect(qualityState({ shadow: 2048, prStart: 1, prFloor: 1, finish: 2 }, 0, true).pixelRatio).toBe(1);
   });
 });
 

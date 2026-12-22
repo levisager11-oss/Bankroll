@@ -184,7 +184,7 @@ vec3 sGlow = diffuseColor.rgb * vMat.z * 7.0;
     c *= 0.74 + 0.3 * a + 0.2 * b; sBump = (a * 0.5 + b * 0.5) * 0.02 * SEEN(16.0);
   } else if (kind == 7) {
     float a = texture2D(uNoise, vWPos.xz * 0.35 + vWPos.y * 0.2).r, b = texture2D(uNoise, vWPos.xz * 2.1 + vWPos.y).g, s = texture2D(uNoise, vWPos.xz * 7.3 + vWPos.y * 3.0).a;
-    c *= 0.93 + 0.1 * a; sBump = (a * 0.05 + b * 0.012) * SEEN(14.0); sSoak = 1.0; sGlow += vec3(0.8, 0.9, 1.0) * step(0.985, s) * 0.25 * SEEN(40.0);
+    c *= (0.74 + 0.12 * a) * vec3(0.97, 1.0, 1.04); sBump = (a * 0.07 + b * 0.016) * SEEN(14.0); sSoak = 1.0; sGlow += vec3(0.8, 0.9, 1.0) * step(0.985, s) * 0.25 * SEEN(40.0);
   } else if (kind == 8) {
     // water: q.x is the distance from the shore (0 to 1), q.yz a place on it
     float t = uTime * 0.03;
@@ -202,13 +202,14 @@ vec3 sGlow = diffuseColor.rgb * vMat.z * 7.0;
     vec2 aa = fwidth(q.xy) * 0.7 + 0.01;
     float win = smoothstep(0.31 + aa.x, 0.31 - aa.x, abs(f.x)) * smoothstep(0.34 + aa.y, 0.34 - aa.y, abs(f.y + 0.02));
     float bar = max(smoothstep(0.03 + aa.x, 0.0, abs(f.x)), smoothstep(0.03 + aa.y, 0.0, abs(f.y - 0.08))) * 0.8;
-    float lit = step(1.0 - (0.08 + 0.55 * uNight), hx) * (0.55 + 0.45 * h21(cell + 5.0)) * (0.9 + 0.1 * sin(uTime * 0.7 + hx * 90.0));
+    float share = (0.06 + 0.42 * uNight) * (0.45 + 0.9 * h21(vec2(id, 7.0)));
+    float lit = mix(share * 0.75, step(1.0 - share, hx) * (0.45 + 0.55 * h21(cell + 5.0)) * (0.9 + 0.1 * sin(uTime * 0.7 + hx * 90.0)), n);
     float sill = smoothstep(0.06, 0.0, abs(f.y + 0.4)) * step(abs(f.x), 0.38);
     float wm = mix(0.42, win * (1.0 - bar), n);
     c *= 0.92 + 0.14 * texture2D(uNoise, q.xy * 0.11 + q.z).r + 0.25 * sill * n;
     c = mix(c, vec3(0.05, 0.075, 0.11), wm);
-    vec3 lamp = mix(vec3(1.0, 0.62, 0.26), vec3(1.0, 0.84, 0.6), h21(cell + 2.0));
-    sGlow += lamp * lit * wm * (0.35 + 2.4 * uNight);
+    vec3 lamp = mix(vec3(1.0, 0.46, 0.13), vec3(1.0, 0.74, 0.4), h21(cell + 2.0));
+    sGlow += lamp * lit * wm * (0.35 + 1.0 * uNight);
     sRough = mix(sRough, 0.08, wm); sCoat = wm * 0.8; sBump = -wm * 0.1 * n / qs;
   } else if (kind == 10) {
     // light running along a wire: q.x is the way along it
@@ -226,7 +227,7 @@ vec3 sGlow = diffuseColor.rgb * vMat.z * 7.0;
     // rock with snow on what is not too steep
     float a = texture2D(uNoise, q.xy * 0.6 + q.zx * 0.5).r, b = texture2D(uNoise, vec2(q.x + q.z, q.y * 2.6) * 1.6).g;
     float snowy = smoothstep(0.5, 0.78, dot(c, vec3(0.333)));
-    c *= mix(0.62 + 0.42 * a + 0.34 * b, 0.95 + 0.08 * a, snowy); sBump = a * 0.07 * SEEN(2.0) * (1.0 - snowy * 0.86); sSoak = snowy;
+    c *= mix(vec3(0.62 + 0.42 * a + 0.34 * b), (0.74 + 0.14 * a) * vec3(0.96, 1.0, 1.05), snowy); sBump = a * 0.07 * SEEN(2.0) * (1.0 - snowy * 0.86); sSoak = snowy;
   } else if (kind == 13) {
     // roof tiles: q.x along the roof, q.y up it (one row per unit)
     float row = floor(q.y), n = SEEN(1.4); vec2 f = vec2(fract(q.x + row * 0.5), fract(q.y));
@@ -248,7 +249,7 @@ vec3 sGlow = diffuseColor.rgb * vMat.z * 7.0;
     // a little screen: q.xy counts its characters; q.z tells screens apart
     vec2 cell = floor(q.xy); float line = h21(vec2(cell.y - floor(uTime * 1.5 + id * 9.0), id)), len = 2.0 + line * 12.0;
     float on = step(cell.x, len) * step(0.25, h21(cell + id)) * step(abs(fract(q.y) - 0.5), 0.28);
-    sGlow = c * (0.12 + 1.9 * on) * (0.4 + 0.6 * uNight); c *= 0.1; sRough = 0.12; sCoat = 1.0;
+    sGlow = c * (0.1 + 1.15 * on) * (0.4 + 0.6 * uNight); c *= 0.1; sRough = 0.12; sCoat = 1.0;
   } else if (kind == 20) {
     // flames: q.y from 0 at the foot to 1 at the tip
     float a = texture2D(uNoise, vec2(q.x * 0.6 + q.z, q.y * 0.35 - uTime * 0.6)).r;
@@ -275,7 +276,7 @@ if (uSnow > 0.0 && kind != 12) {
   vec3 wn = inverseTransformDirection(normal, viewMatrix);
   float dn = texture2D(uNoise, vWPos.xz * 0.9 + vWPos.y * 0.3).r * 0.6 + texture2D(uNoise, vWPos.zx * 3.7).g * 0.4;
   float lie = smoothstep(0.55, 0.8, wn.y + (dn - 0.5) * 0.7 - (1.0 - uSnow) * 0.9);
-  if (kind != 8) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.97), lie); roughnessFactor = mix(roughnessFactor, 0.85, lie); metalnessFactor *= 1.0 - lie; sCoat *= 1.0 - lie; sGlow *= 1.0 - lie; sSoak = max(sSoak, lie); }
+  if (kind != 8) { diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.73, 0.8), lie); roughnessFactor = mix(roughnessFactor, 0.85, lie); metalnessFactor *= 1.0 - lie; sCoat *= 1.0 - lie; sGlow *= 1.0 - lie; sSoak = max(sSoak, lie); }
 }
 #endif`;
 

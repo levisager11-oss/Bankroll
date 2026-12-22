@@ -12,12 +12,14 @@ import { CameraRig } from './cameraRig';
 import { BOARD_H, makeFrame, printMaterial } from './boardModel';
 import { deckSpots, drawCenter, drawRing, FONT, printFonts, printLayout, ringUV, type DeckSpot, type PrintLayout } from './boardPrint';
 import { disposeBuildings, dropBuildings, makeBuildings } from './buildings';
+import { Fx, type Spot } from './fx';
 import { GameNight, MIN_PITCH } from './gameNight';
 import { Kit, setCoarse } from './kit';
 import { boardGeo, fieldAt, fieldPoint, travelYaw, worldRadius, type BoardGeo } from './layout';
 import { canvasTexture, materials, PaintedTexture, releaseTexture, restoreTextures } from './materials';
 import { DIE_SIZE, deckFaceTexture, dieMaterial, dieQuaternion, makeCard, makeDeck, makeDie, makeOwnerTile, ownerPlate } from './models';
 import { makePiece } from './pieces';
+import { Post } from './post';
 import { goboTexture, ROOM_LOOKS, RoomView } from './rooms';
 import { of, restoreStuff, setRich, stuff, world } from './stuff';
 import { woodSteps } from './woodArt';
@@ -90,6 +92,11 @@ export class BoardScene {
   private fill!: THREE.DirectionalLight;
   private gobo: { kind: string; tex: THREE.Texture | null } = { kind: 'none', tex: null };
   private room!: RoomView;
+  /** The finish of the picture, on devices that draw it easily. */
+  private post: Post | null = null;
+  private vignette!: THREE.Object3D;
+  private fx = new Fx(BOARD_H);
+  private blur = 0;
   /** The little town in the middle of the board, and how fast it is living right now (0 to 1). */
   private world: World | null = null;
   private pulse = 0;
@@ -165,10 +172,13 @@ export class BoardScene {
     }
     await pause();
     try {
+      // for the picture they are drawn into: straight to the screen the programs are others
+      sc.renderer.setRenderTarget(sc.post?.target ?? null);
       await sc.renderer.compileAsync(sc.scene, sc.rig.camera);
     } catch {
       // compiled on the first frame instead
     }
+    sc.renderer.setRenderTarget(null);
     // Browsers that cannot compile shaders in the background wait for each one on first use:
     // wait for them one at a time here instead of all at once in the first frame.
     for (const prog of sc.renderer.info.programs ?? []) {
@@ -219,6 +229,9 @@ export class BoardScene {
     host.appendChild(canvas);
     this.setupWorld();
     this.highlight = this.makeHighlight();
+    this.scene.add(this.fx.group);
+    this.fx.wake = () => this.invalidate(false);
+    this.fx.share = this.tier === 'low' ? 0.4 : 1;
     this.scene.add(this.boardGroup);
     this.rig.minPitch = MIN_PITCH;
     this.rig.onModeChange = () => this.invalidate(false);
@@ -242,8 +255,10 @@ export class BoardScene {
       this.invalidate();
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.tweens.finishAll();
-      else this.invalidate();
+      if (document.hidden) {
+        this.tweens.finishAll();
+        this.fx.clear();
+      } else this.invalidate();
     });
     const ro = new ResizeObserver(() => this.resize());
     ro.observe(host);
@@ -321,7 +336,8 @@ export class BoardScene {
     this.fill = new THREE.DirectionalLight(0xb9ccff, 0.16);
     s.add(this.fill);
     s.add(this.rig.camera);
-    this.rig.camera.add(this.makeVignette());
+    this.vignette = this.makeVignette();
+    this.rig.camera.add(this.vignette);
   }
 
   /** Darkens the corners of the picture a little (a quad drawn last, in screen space). */
@@ -871,7 +887,8 @@ export class BoardScene {
     }
     // look a little towards the board center so dice and buildings stay in view
     const len = Math.hypot(x, z) || 1;
-    const inward = Math.min(len * 0.5, this.rig.portrait ? 0.9 : 0.7);
+    // (more in the corners, where most of the picture would be table)
+    const inward = Math.min(len * 0.5, (this.rig.portrait ? 0.9 : 0.8) + (f.corner && extra === null ? 0.9 : 0));
     this.rig.lookAt(x - (x / len) * inward, z - (z / len) * inward, r, f.rot, 0.9, instant);
     this.invalidate(false);
   }
@@ -930,6 +947,9 @@ export class BoardScene {
             obj.group.position.z = a.z + (b.z - a.z) * t;
             obj.group.position.y = BOARD_H + Math.sin(Math.PI * t) * hop;
             obj.group.rotation.y = yaw0 + dy * Math.min(1, t * 2.2);
+            // long in the air, flat when it lands
+            const q = hop ? Math.sin(Math.PI * t) * 0.09 - Math.max(0, 1 - t * 7) * 0.13 : 0;
+            obj.group.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5);
             for (const s of spinners) {
               if (s.userData.spin === 'y') s.rotation.y += 0.5;
               else s.rotation.z += 0.6;
@@ -945,8 +965,15 @@ export class BoardScene {
         const yaw0 = obj.group.rotation.y;
         let dy = travelYaw(this.geo, cur) - yaw0;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-        await this.tween(Math.min(160, msPerField), (t) => (obj.group.rotation.y = yaw0 + dy * t));
+        const p = obj.group.position;
+        if (!this.reducedMotion && path.length > 1) this.fx.dust(p.x, p.z, 0.5);
+        await this.tween(Math.min(180, msPerField), (t) => {
+          obj.group.rotation.y = yaw0 + dy * t;
+          const q = this.reducedMotion ? 0 : Math.sin(Math.PI * t) * -0.12;
+          obj.group.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5);
+        });
       }
+      obj.group.scale.setScalar(1);
     } finally {
       obj.busy = false;
     }
@@ -980,36 +1007,46 @@ export class BoardScene {
     const { x: cx, z: cz, inX: inwardX, inZ: inwardZ } = this.diceSpot(nearField);
     // side by side along the edge of the board
     const side = inwardZ ? new THREE.Vector2(1, 0) : new THREE.Vector2(0, 1);
+    const between = (a: number, b: number) => a + Math.random() * (b - a);
+    const from = Math.random() > 0.5 ? 1 : -1;
     const anims = this.dice.map((d, i) => {
-      const yaw = Math.random() * Math.PI * 2;
+      const yaw = (Math.random() - 0.5) * 1.2 + (Math.PI / 2) * Math.floor(Math.random() * 4);
       const qEnd = dieQuaternion(values[i], yaw);
       const end = new THREE.Vector3(cx + side.x * (i ? 0.25 : -0.25), BOARD_H + DIE_SIZE / 2, cz + side.y * (i ? 0.25 : -0.25));
-      const start = end.clone().add(new THREE.Vector3(inwardX * -0.6 + (Math.random() - 0.5) * 0.4, 1.1 + i * 0.15, inwardZ * -0.6 + (Math.random() - 0.5) * 0.4));
-      const axis = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.3, Math.random() - 0.5).normalize();
-      const turns = 3 + Math.random() * 2;
-      const tmp = new THREE.Quaternion();
       if (this.reducedMotion || ms <= 0) {
         d.position.copy(end);
         d.quaternion.copy(qEnd);
         return Promise.resolve();
       }
+      // thrown along the edge of the board, tumbling over themselves until they lie
+      const run = new THREE.Vector3(side.x * from * between(2.6, 3.2) - inwardX * 0.5, 0, side.y * from * between(2.6, 3.2) - inwardZ * 0.5);
+      const far = run.length();
+      const axis = new THREE.Vector3(-run.z, 0, run.x).normalize();
+      const wobble = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      const tmp = new THREE.Quaternion();
+      const tmp2 = new THREE.Quaternion();
+      const high = 1.25 + i * 0.2;
       return this.tween(
-        ms * (0.9 + i * 0.1),
+        ms * (0.88 + i * 0.12),
         (t) => {
-          // two bounces that get smaller, spin slowing down onto the final face
-          const p = start.clone().lerp(end, ease.out(t));
-          const b = t < 0.55 ? Math.sin((t / 0.55) * Math.PI) * 0.7 * (1 - t) : t < 0.85 ? Math.sin(((t - 0.55) / 0.3) * Math.PI) * 0.18 : Math.sin(((t - 0.85) / 0.15) * Math.PI) * 0.04;
-          p.y = end.y + Math.max(0, (1 - t) * (start.y - end.y) * (1 - ease.out(t))) + Math.abs(b);
-          d.position.copy(p);
-          const ang = (1 - ease.out(t)) * turns * Math.PI * 2;
-          tmp.setFromAxisAngle(axis, ang);
-          d.quaternion.copy(tmp.multiply(qEnd));
+          const left = (1 - t) ** 2.2;
+          d.position.copy(end).addScaledVector(run, left);
+          // falls out of the hand, then three bounces that get smaller
+          const y = t < 0.32 ? high * (1 - (t / 0.32) ** 2) : t < 0.62 ? Math.sin(((t - 0.32) / 0.3) * Math.PI) * 0.42 : t < 0.82 ? Math.sin(((t - 0.62) / 0.2) * Math.PI) * 0.14 : t < 0.94 ? Math.sin(((t - 0.82) / 0.12) * Math.PI) * 0.035 : 0;
+          d.position.y = end.y + y;
+          tmp.setFromAxisAngle(axis, (left * far) / (DIE_SIZE * 0.46));
+          tmp2.setFromAxisAngle(wobble, left * 4);
+          d.quaternion.copy(tmp.multiply(tmp2).multiply(qEnd));
         },
         ease.linear,
       );
     });
     await Promise.all(anims);
     // the dice lie still now (or jumped there at once): their shadows too
+    if (values[0] === values[1] && !this.reducedMotion && ms > 0) {
+      this.fx.ring(cx, cz, 1.1, 0xffc94a, 900);
+      this.fx.sparks(cx, BOARD_H + 0.3, cz, 22, 0xffd36a, 0.8);
+    }
     this.invalidate();
   }
 
@@ -1022,26 +1059,138 @@ export class BoardScene {
     card.position.set(d.spot.x, BOARD_H + 0.24, d.spot.z);
     card.rotation.y = d.spot.rot;
     this.boardGroup.add(card);
-    await this.tween(ms, (t) => {
-      card.position.y = BOARD_H + 0.24 + Math.sin(Math.PI * Math.min(1, t * 1.2)) * 0.8 + t * 0.2;
-      card.rotation.x = Math.PI * ease.inOut(Math.min(1, t * 1.3));
-    });
-    await this.tween(ms * 0.4, (t) => {
-      (card.material as THREE.Material[]).forEach((m) => {
+    // up from the deck, over, and on to the player: there the printed card opens
+    const p0 = card.position.clone();
+    const q0 = card.quaternion.clone();
+    const cam = this.rig.camera;
+    const p1 = new THREE.Vector3(0, 0, -2.2).applyQuaternion(cam.quaternion).add(cam.position);
+    const flat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
+    const q1 = cam.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2));
+    const lifted = p0.clone().add(new THREE.Vector3(0, 0.9, 0));
+    const over = q0.clone().multiply(flat);
+    await this.tween(ms * 1.25, (t) => {
+      const a = ease.inOut(Math.min(1, t / 0.55));
+      const b = ease.in(Math.max(0, (t - 0.4) / 0.6));
+      card.position.lerpVectors(p0, lifted, a).lerp(p1, b);
+      card.quaternion.slerpQuaternions(q0, over, a).slerp(q1, b);
+      card.scale.setScalar(1 - 0.35 * b);
+      if (b > 0.75) (card.material as THREE.Material[]).forEach((m) => {
         m.transparent = true;
-        m.opacity = 1 - t;
+        m.opacity = (1 - b) * 4;
       });
-    });
+    }, ease.linear);
     this.boardGroup.remove(card);
     // its shadow goes with it
     this.invalidate();
   }
 
-  /** A little pop when a building appears. */
-  async popBuilding(field: number, ms: number): Promise<void> {
+  /** What was built last drops onto the board and throws up dust. */
+  async dropBuilding(field: number, ms: number): Promise<void> {
     const b = this.buildings.get(field);
     if (!b || ms <= 0) return;
-    await this.tween(ms, (t) => b.group.scale.setScalar(0.3 + 0.7 * t), ease.backOut);
+    const m = b.group.userData.last as THREE.Object3D;
+    const tower = b.n >= 5;
+    if (this.reducedMotion) return;
+    const high = tower ? 2.2 : 1.3;
+    await this.tween(ms * 0.62, (t) => {
+      m.position.y = high * (1 - t);
+      m.rotation.y = (1 - t) * 0.7;
+      m.scale.set(1 - 0.08 * t, 1 + 0.14 * t, 1 - 0.08 * t);
+    }, ease.in);
+    const at = m.getWorldPosition(new THREE.Vector3());
+    this.fx.dust(at.x, at.z, tower ? 1.25 : 0.75);
+    this.rig.shake(tower ? 0.06 : 0.022);
+    if (tower) this.fx.sparks(at.x, BOARD_H + 0.6, at.z, 26, 0xffd36a, 1);
+    // squashed by the landing, then straight again
+    await this.tween(ms * 0.75, (t) => {
+      const k = Math.exp(-t * 4.2) * Math.cos(t * 13) * (1 - t);
+      m.scale.set(1 + 0.2 * k, 1 - 0.3 * k, 1 + 0.2 * k);
+    }, ease.linear);
+    m.scale.setScalar(1);
+    m.position.y = 0;
+    m.rotation.y = 0;
+    this.invalidate();
+  }
+
+  // ---------- the big moments (fx.ts) ----------
+
+  stopFx(): void {
+    this.fx.clear();
+  }
+
+  private spot(field: number): Spot {
+    const f = this.geo.fields[field];
+    return { x: f.x, z: f.z, w: f.w, d: f.d, rot: f.corner ? 0 : f.rot };
+  }
+
+  private place(who: string | 'bank' | 'pot'): [number, number, number] | null {
+    if (who === 'bank') return [this.geo.S / 2 + 3.6, 0.9, 0.4];
+    if (who === 'pot') {
+      const f = this.geo.fields[getBoard(this.boardId).fields.findIndex((x) => x.kind === 'park')];
+      return f ? [f.x * 0.95, BOARD_H, f.z * 0.95] : null;
+    }
+    const p = this.pieces.get(who)?.group;
+    return p?.visible ? [p.position.x, BOARD_H, p.position.z] : null;
+  }
+
+  /** Coins fly from one player to another, to or from the bank, or into the jackpot. */
+  coins(from: string | 'bank' | 'pot', to: string | 'bank' | 'pot', amount: number, ms: number): void {
+    const a = this.place(from);
+    const b = this.place(to);
+    if (!a || !b || this.reducedMotion || ms <= 0) return;
+    this.fx.pay(a, b, Math.min(18, 4 + Math.sqrt(Math.abs(amount)) * 0.55), ms);
+  }
+
+  /** Light rises from fields (a complete district, the market). */
+  glowFields(fields: number[], color: string, ms: number, power = 1): void {
+    if (ms > 0) this.fx.glow(fields.map((f) => this.spot(f)), color, ms, power);
+  }
+
+  /** Snow falls on fields, or on the whole board. */
+  snowOn(fields: number[] | null): void {
+    if (!this.reducedMotion) this.fx.snow((fields ?? this.geo.fields.map((_, i) => i)).map((f) => this.spot(f)), 1.6);
+  }
+
+  puff(field: number, size: number, color: number): void {
+    const s = this.spot(field);
+    if (!this.reducedMotion) this.fx.dust(s.x, s.z, size, color);
+  }
+
+  /** The jackpot bursts out of its corner. */
+  burstJackpot(pid: string, amount: number, ms: number): void {
+    const p = this.place('pot');
+    if (!p || ms <= 0 || this.reducedMotion) return;
+    this.coins('pot', pid, amount * 2 + 400, ms * 1.4);
+    this.fx.sparks(p[0], BOARD_H + 0.1, p[2], 60, 0xffcf5a, 1.25);
+    this.fx.ring(p[0], p[2], 2.2, 0xffc94a, 1100);
+    this.rig.shake(0.03);
+  }
+
+  /** Bankrupt: the piece topples over. */
+  async topple(pid: string, ms: number): Promise<void> {
+    const obj = this.pieces.get(pid);
+    if (!obj || !obj.group.visible || ms <= 0 || this.reducedMotion) return;
+    obj.busy = true;
+    const inner = obj.group.userData.inner as THREE.Object3D;
+    const z0 = inner.rotation.z;
+    await this.tween(ms * 0.7, (t) => {
+      const k = t < 0.62 ? (t / 0.62) ** 2.4 : 1 - 0.1 * Math.sin(((t - 0.62) / 0.38) * Math.PI);
+      inner.rotation.z = z0 + k * (Math.PI / 2);
+      obj.group.position.y = BOARD_H + Math.sin(Math.min(1, k) * (Math.PI / 2)) * 0.12;
+    }, ease.linear);
+    const p = obj.group.position;
+    this.fx.dust(p.x, p.z, 0.7, 0xb8aea0);
+    await this.tween(ms * 0.45, (t) => obj.group.scale.setScalar(Math.max(0.001, 1 - t)), ease.in);
+    inner.rotation.z = z0;
+    obj.busy = false;
+  }
+
+  /** The game is won: confetti over the board while the camera goes round it. */
+  celebrate(pid: string | null, colors: string[]): void {
+    if (this.reducedMotion) return;
+    this.fx.confetti(this.geo.S, colors);
+    this.rig.idleSpin = true;
+    if (pid) void this.bouncePiece(pid, 1600);
   }
 
   /** Make a piece jump on the spot (bankrupt, jackpot…). */
@@ -1089,6 +1238,7 @@ export class BoardScene {
     const h = this.host.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.rig.resize(w, h);
+    this.fx.resize((this.renderer.getDrawingBufferSize(new THREE.Vector2()).y / 2) * this.rig.camera.projectionMatrix.elements[5]);
     this.invalidate(false);
   }
 
@@ -1124,14 +1274,14 @@ export class BoardScene {
 
   /** The little world moves: never with the battery saver, on weak devices or for those who want no motion. */
   private get alive(): boolean {
-    return !this.saver && !this.reducedMotion && this.gfx.tier !== 'low' && this.stepIndex < 3;
+    return !this.saver && !this.reducedMotion && this.gfx.tier !== 'low' && this.stepIndex < 5;
   }
 
   private loop = (now: number): void => {
     this.raf = 0;
     if (this.lost || document.hidden || !this.ready) return;
     // 30 frames a second are enough for it while nothing else moves
-    const calm = !this.tweens.active && now >= this.spinUntil && !this.moving;
+    const calm = !this.tweens.active && !this.fx.active && now >= this.spinUntil && !this.moving;
     const gap = Math.max(this.frameGap(), calm ? 1000 / 30 : 0);
     const p = pace(now, this.lastDraw, this.due, gap);
     this.due = p.due;
@@ -1145,6 +1295,7 @@ export class BoardScene {
     this.lastDraw = now;
     const spinning = now < this.spinUntil;
     this.tweens.tick(now);
+    this.fx.update(now);
     const moving = (this.moving = this.rig.update(dt));
     // the little world wakes up and falls asleep gently
     const awake = this.alive && now < this.aliveUntil ? 1 : 0;
@@ -1173,12 +1324,12 @@ export class BoardScene {
     const fog = this.scene.fog as THREE.Fog;
     fog.near = this.rig.distance + this.geo.S * 0.9;
     fog.far = fog.near + 60 + this.geo.S;
-    this.renderer.render(this.scene, this.rig.camera);
+    this.draw(dt);
     if (!this.shown) {
       this.shown = true;
       this.renderer.domElement.classList.add('shown');
     }
-    const busy = this.tweens.active || moving || now < this.spinUntil;
+    const busy = this.tweens.active || this.fx.active || moving || now < this.spinUntil;
     if (busy && prev && now - prev < 200) this.watchFrame(now - prev, now, gap);
     if (busy || this.pulse > 0 || awake) this.raf = requestAnimationFrame(this.loop);
     else {
@@ -1186,6 +1337,17 @@ export class BoardScene {
       this.busyFrames = 0;
     }
   };
+
+  private draw(dt: number): void {
+    if (!this.post) {
+      this.renderer.render(this.scene, this.rig.camera);
+      return;
+    }
+    // whoever moves the camera wants to look round: everything is sharp then
+    this.blur += ((this.rig.mode === 'follow' ? 1 : 0) - this.blur) * (1 - Math.exp(-dt * 5));
+    const L = ROOM_LOOKS[this.boardId];
+    this.post.render(this.scene, this.rig.camera, { focus: this.rig.distance, blur: this.blur, bloom: 0.09 + 0.09 * L.night, time: performance.now() / 1000, shade: L.shade, light: L.light, corners: 0.3 + 0.16 * L.night });
+  }
 
   /**
    * Step quality down if frames stay slow while something moves. Never during the first seconds
@@ -1221,6 +1383,11 @@ export class BoardScene {
       sh.map?.dispose();
       sh.map = null;
     }
+    if ((this.post ? (this.post.full ? 2 : 1) : 0) !== q.finish) {
+      this.post?.dispose();
+      this.post = q.finish ? new Post(this.renderer, q.finish === 2) : null;
+      this.vignette.visible = !this.post;
+    }
     this.night.setShadows(q.propShadows);
     setRich(this.gfx.tier !== 'low' && q.shadows);
     if (this.renderer.shadowMap.enabled !== q.shadows) {
@@ -1242,6 +1409,7 @@ export class BoardScene {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.post?.dispose();
     this.renderer.dispose();
   }
 }

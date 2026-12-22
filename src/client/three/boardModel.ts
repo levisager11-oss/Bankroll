@@ -15,8 +15,8 @@ const brass = of('metal', 0xe0ae4a, { r: 0.24 });
 const FRAMES: Record<BoardId, { wood: Stuff; corner: Stuff; line?: Stuff }> = {
   compact: { wood: of('wood', 0x9a5a30, { r: 0.4 }), corner: brass },
   big: { wood: of('wood', 0x4a2418, { r: 0.28 }), corner: brass },
-  seaside: { wood: of('wood', 0xf0e8d6, { r: 0.5 }), corner: of('metal', 0xd89a6a, { r: 0.28 }) },
-  ski: { wood: of('wood', 0x8a5228, { r: 0.45 }), corner: of('metal', 0xb8bcc4, { r: 0.3 }) },
+  seaside: { wood: of('wood', 0xf0e8d6, { r: 0.5 }), corner: of('metal', 0xd08a58, { r: 0.38 }) },
+  ski: { wood: of('wood', 0x8a5228, { r: 0.45 }), corner: of('metal', 0xa9adb6, { r: 0.42 }) },
   tech: { wood: of('metal', 0x2c2e40, { r: 0.3 }), corner: of('metal', 0x6a6f8c, { r: 0.25 }), line: of('neon', 0x9a5cff, { g: 0.45 }) },
 };
 
@@ -54,7 +54,7 @@ export function makeFrame(board: BoardId, S: number): THREE.Mesh {
 
 /** Printed linen paper; everything in the colour of the foil is metal. */
 export function printMaterial(map: THREE.Texture): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.6 });
+  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.84 });
   stuff(); // makes the noise
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uNoise: world.uNoise, uMirror: world.uMirror, uFoil: { value: new THREE.Color(FOIL) } });

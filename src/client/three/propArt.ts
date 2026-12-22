@@ -668,9 +668,17 @@ export function drawMat(c: HTMLCanvasElement, board: BoardId, hx: number, hz: nu
   } else if (board === 'big') {
     // a card player's felt with gold stitching
     all('#1d5540');
-    for (let i = 0; i < 9000; i++) {
-      ctx.fillStyle = R() > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)';
-      ctx.fillRect(-hx + R() * hx * 2, -hz + R() * hz * 2, 0.06, 0.06);
+    // fibres
+    ctx.lineWidth = 0.02;
+    for (let i = 0; i < 16000; i++) {
+      ctx.strokeStyle = R() > 0.5 ? 'rgba(255,255,255,0.045)' : 'rgba(0,0,0,0.07)';
+      const x = -hx + R() * hx * 2;
+      const z = -hz + R() * hz * 2;
+      const a = R() * 6.28;
+      ctx.beginPath();
+      ctx.moveTo(x, z);
+      ctx.lineTo(x + Math.cos(a) * 0.1, z + Math.sin(a) * 0.1);
+      ctx.stroke();
     }
     frame(0.12, 0.24, '#123a2c', 0.9);
     ctx.setLineDash([0.16, 0.1]);
